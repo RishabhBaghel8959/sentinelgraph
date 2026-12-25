@@ -1,12 +1,27 @@
 # Operations guide
 
 ## Local run
-1. Install: python -m pip install -e ".[dev]".
-2. Copy .env.example to .env.
-3. Generate the synthetic demo data or supply a validated, permitted dataset.
-4. Train the model using make train.
-5. Start the API using make api.
-6. Verify /health/live, /health/ready, and /api/v1/model.
+1. Install dependencies: `python -m pip install -e ".[dev]"`.
+2. Copy the configuration template: `cp .env.example .env`.
+3. Generate the default synthetic demo data:
+   `python scripts/generate_synthetic_data.py --rows 1200`
+   Alternatively, place a validated, permitted training dataset at
+   `data/sample_transactions.csv`.
+4. Train the model: `make train`. This writes
+   `artifacts/model.joblib` from `data/sample_transactions.csv`.
+5. Start the API: `make api`.
+6. Verify `GET /health/live`, `GET /health/ready`, and `GET /api/v1/model`.
+
+## Container run
+1. Run the local setup and training steps above. The compose service requires
+   both `.env` and `artifacts/model.joblib`.
+2. Start the read-only, mounted-artifact container:
+   `docker compose up --build`.
+
+The compose file reads settings from `.env` and overrides
+`SENTINELGRAPH_MODEL_PATH` with `/app/artifacts/model.joblib`; do not remove
+the `./artifacts:/app/artifacts:ro` mount or the service will start without
+the trained model. The API is published on `http://localhost:8000`.
 
 ## Deploy checklist
 - [ ] Use immutable image digests and managed secret injection.
