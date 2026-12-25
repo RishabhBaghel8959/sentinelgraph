@@ -36,7 +36,7 @@ cache:
 .python:
   image: python:3.11-slim
   before_script:
-    - python -m pip install --upgrade pip
+    - python -m pip install --upgrade pip "setuptools>=84.1.0" wheel
     - python -m pip install -e ".[dev]"
 
 lint:
@@ -87,7 +87,7 @@ security_audit:
   stage: security
   script:
     - bandit -q -r app
-    - pip-audit
+    - pip-audit --skip-editable
 
 # GitLab's included container_scanning job consumes CS_IMAGE after build_container.
 # The scanner templates control their own analyzer versions and report artifacts.

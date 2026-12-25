@@ -1,5 +1,4 @@
 import pandas as pd
-
 from sentinelgraph.features.engineering import build_features
 from sentinelgraph.graph.builder import build_entity_graph
 

@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Annotated
 
 import pandas as pd
 import typer
@@ -16,8 +17,8 @@ def main() -> None:
 
 @app.command()
 def train(
-    input: Path = typer.Option(..., "--input", exists=True, readable=True),
-    output: Path = typer.Option(Path("artifacts/model.joblib"), "--output"),
+    input: Annotated[Path, typer.Option("--input", exists=True, readable=True)],
+    output: Annotated[Path, typer.Option("--output")] = Path("artifacts/model.joblib"),
 ) -> None:
     """Validate a transaction CSV, train a baseline model, and save its artifact."""
     frame = validate_transactions(pd.read_csv(input), require_label=True)

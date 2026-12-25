@@ -1,6 +1,5 @@
 import pandas as pd
 import pytest
-
 from sentinelgraph.models.predictor import OutOfOrderEventError, Predictor
 from sentinelgraph.models.trainer import train_model
 

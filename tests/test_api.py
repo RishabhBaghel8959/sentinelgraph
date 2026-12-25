@@ -1,7 +1,6 @@
 import pytest
-from fastapi.testclient import TestClient
-
 import sentinelgraph.api.main as main_module
+from fastapi.testclient import TestClient
 from sentinelgraph.api.main import app
 from sentinelgraph.models.predictor import Predictor
 

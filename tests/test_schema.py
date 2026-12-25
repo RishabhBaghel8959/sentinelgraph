@@ -1,5 +1,4 @@
 import pytest
-
 from sentinelgraph.data.schema import DataValidationError, validate_transactions
 
 

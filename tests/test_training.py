@@ -1,5 +1,4 @@
 import joblib
-
 from sentinelgraph.models.trainer import chronological_split, train_model
 
 
