@@ -1,0 +1,21 @@
+name: Feature request
+description: Propose an improvement to SentinelGraph
+title: "[FEATURE] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: risks
+    attributes:
+      label: Data, model, privacy, or security implications
