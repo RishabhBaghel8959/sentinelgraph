@@ -1,7 +1,6 @@
 import joblib
 import pandas as pd
 import pytest
-
 from sentinelgraph.data.elliptic import EllipticDataError, load_elliptic_dataset
 from sentinelgraph.models.elliptic_trainer import train_elliptic_model
 
