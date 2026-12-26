@@ -82,7 +82,9 @@ def load_elliptic_dataset(data_dir: str | Path) -> EllipticDataset:
         raise EllipticDataError("txs_classes.csv contains duplicate txId values")
     labels = pd.to_numeric(classes["class"], errors="coerce")
     if labels.isna().any() or not set(labels.unique()).issubset({1, 2, 3}):
-        raise EllipticDataError("Elliptic++ class values must be 1 (illicit), 2 (licit), or 3 (unknown)")
+        raise EllipticDataError(
+            "Elliptic++ class values must be 1 (illicit), 2 (licit), or 3 (unknown)"
+        )
     classes["class"] = labels.astype("int8")
 
     merged = features.merge(
