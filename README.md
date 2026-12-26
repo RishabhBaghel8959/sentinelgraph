@@ -8,6 +8,7 @@
 - Validates and normalizes labeled transaction CSVs.
 - Builds a directed account-to-account graph and derives causal activity features.
 - Trains an imbalanced-classification baseline with chronological holdout evaluation.
+- Includes a separate offline Elliptic++ Bitcoin transaction benchmark with time-step-based evaluation.
 - Reports precision, recall, F1, ROC-AUC, average precision, and confusion matrix.
 - Serves health, model status, single-score, and batch-score API endpoints.
 - Returns risk scores, review bands, and observable feature signals.
@@ -32,7 +33,7 @@ flowchart LR
 app/sentinelgraph/
   api/          FastAPI routes and schemas
   core/         Settings and structured logging
-  data/         Data contract and validation
+  data/         Data contracts and dataset loaders
   graph/        Directed entity graph
   features/     Causal graph/tabular features
   models/       Training, evaluation, inference
@@ -61,7 +62,19 @@ uvicorn sentinelgraph.api.main:app --host 0.0.0.0 --port 8000
 
 Explore OpenAPI at `http://localhost:8000/docs`. Health endpoints: `/health/live` and `/health/ready`. Model metadata: `/api/v1/model`.
 
-Without a trained model artifact, scoring returns HTTP 503 explicitly; it never fabricates a score. Set `SENTINELGRAPH_MODEL_PATH` to the trained artifact. Configure `SENTINELGRAPH_API_KEY` to require `X-API-Key` on scoring/model routes.
+Without a trained model artifact, scoring returns HTTP 503 explicitly; it never fabricates a score. Set `SENTINELGRAPH_MODEL_PATH` to the trained online artifact. Configure `SENTINELGRAPH_API_KEY` to require `X-API-Key` on scoring/model routes.
+
+## Elliptic++ real-data benchmark
+
+SentinelGraph also provides a separate offline benchmark for the public Elliptic++ Bitcoin transaction dataset. Download `txs_features.csv`, `txs_classes.csv`, and `txs_edgelist.csv` from the [official dataset repository](https://github.com/git-disl/EllipticPlusPlus) and place them in `data/elliptic/`.
+
+```powershell
+sentinelgraph train-elliptic --data-dir data/elliptic --output artifacts/elliptic_model.joblib
+```
+
+The benchmark maps class 1 to illicit, class 2 to licit, and excludes class 3 (unknown) from supervised training and evaluation. By default, time steps 1-34 are used for training and 35-49 for testing. Imputation is fitted on the training partition only. See [the Elliptic++ benchmark guide](docs/ELLIPTIC_PLUS_PLUS.md) for data validation, evaluation details, limitations, and the required dataset citation.
+
+**Important:** `elliptic_model.joblib` is an offline research artifact that expects Elliptic++'s engineered feature schema. It is not compatible with the existing `/api/v1/score` request schema and must not replace `artifacts/model.joblib` or be configured as `SENTINELGRAPH_MODEL_PATH`. In this first benchmark version, the separate transaction edge list is checked for integrity but is not directly converted into extra model inputs. The provided transaction feature file already contains local, aggregate, and augmented features, some of which are graph-derived; their point-in-time availability must be audited before deployment claims.
 
 ## GitLab features
 The `.gitlab-ci.yml` pipeline includes validation, container packaging, tests/coverage, static security checks, and GitLab's SAST, secret-detection, SBOM-based dependency-scanning v2, and container-scanning templates. It publishes JUnit and Cobertura coverage artifacts and uses the GitLab Container Registry for commit-tagged images. Merge-request and issue templates are under `.gitlab/`. Scanner availability and security-report presentation depend on GitLab version, runner configuration, and subscription tier. The Docker build job requires a runner configured for Docker-in-Docker.
