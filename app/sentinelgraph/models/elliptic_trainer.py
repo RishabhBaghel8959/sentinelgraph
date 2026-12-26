@@ -2,7 +2,6 @@ from pathlib import Path
 from typing import Any
 
 import joblib
-import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import (
