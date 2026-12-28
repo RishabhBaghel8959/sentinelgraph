@@ -71,7 +71,7 @@ Without a trained model artifact, scoring returns HTTP 503 explicitly; it never 
 
 ## Drift-aware online scoring
 
-The online model stores reference distributions for its training features. The API maintains a bounded rolling window and returns `prediction_reliable`, `drift_status`, `drifted_features`, and `review_reason` with every score. During the initial monitoring warm-up, if drift is detected, or when an older artifact has no drift reference, the decision is routed to manual review instead of being presented as an unqualified model decision.
+The online model stores reference distributions for its training features. The API maintains a bounded rolling window and returns `drift_alert`, `drift_status`, `drifted_features`, and `review_reason` with every score. During the initial monitoring warm-up, if drift is detected, or when an older artifact has no drift reference, the decision is routed to manual review instead of being presented as an unqualified model decision.
 
 Defaults can be changed with `SENTINELGRAPH_DRIFT_THRESHOLD=0.25`, `SENTINELGRAPH_DRIFT_WINDOW_SIZE=500`, and `SENTINELGRAPH_DRIFT_MIN_SAMPLES=100`. See [drift monitoring](docs/DRIFT_MONITORING.md) for details and limitations. Retrain the online model after updating the code so its artifact includes a training reference.
 
