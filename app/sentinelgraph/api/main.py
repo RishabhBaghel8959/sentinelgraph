@@ -17,14 +17,18 @@ def create_app() -> FastAPI:
     async def lifespan(app: FastAPI):
         configure_logging(settings.log_level)
         app.state.settings = settings
-        app.state.predictor = Predictor(settings.model_path)
+        app.state.predictor = Predictor(
+            settings.model_path,
+            drift_threshold=settings.drift_threshold,
+            drift_window_size=settings.drift_window_size,
+            drift_min_samples=settings.drift_min_samples,
+        )
         yield
 
     application = FastAPI(
         title="SentinelGraph API",
-        description="Graph-informed transaction fraud risk scoring.",
+        description="Graph-informed transaction fraud risk scoring with feature-drift monitoring.",
         version=__version__,
-        lifespan=lifespan,
     )
     application.add_middleware(
         CORSMiddleware,
