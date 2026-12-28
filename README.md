@@ -8,6 +8,8 @@
 - Validates and normalizes labeled transaction CSVs.
 - Builds a directed account-to-account graph and derives causal activity features.
 - Trains an imbalanced-classification baseline with chronological holdout evaluation.
+- Monitors online feature distributions against training references using a bounded Population Stability Index (PSI) window.
+- Routes predictions to manual review while drift monitoring is warming up, unavailable, or detects drift.
 - Reports precision, recall, F1, ROC-AUC, average precision, and confusion matrix.
 - Serves health, model status, single-score, and batch-score API endpoints.
 - Returns risk scores, review bands, and observable feature signals.
@@ -22,9 +24,12 @@ flowchart LR
   C --> E[Feature assembly]
   D --> E
   E --> F[Model training]
-  F --> G[Evaluation and artifact]
+  F --> G[Model and drift reference]
   G --> H[FastAPI scoring]
-  H --> I[Analyst review]
+  H --> I[Rolling PSI monitor]
+  I --> J{Drift assessed?}
+  J -->|Stable| K[Model decision]
+  J -->|Warming or drift| L[Manual review]
 ```
 
 ## Repository structure
@@ -35,11 +40,11 @@ app/sentinelgraph/
   data/         Data contract and validation
   graph/        Directed entity graph
   features/     Causal graph/tabular features
-  models/       Training, evaluation, inference
+  models/       Training, drift monitoring, inference
   cli.py        Training CLI
 tests/          Unit, model, and API tests
 scripts/        Synthetic data generator
-docs/           Architecture, data, security, operations
+docs/           Architecture, data, security, operations, drift monitoring
 .github/        GitHub Actions and Dependabot
 .gitlab-ci.yml  GitLab CI/CD with security templates
 Dockerfile      Non-root API image
@@ -61,7 +66,13 @@ uvicorn sentinelgraph.api.main:app --host 0.0.0.0 --port 8000
 
 Explore OpenAPI at `http://localhost:8000/docs`. Health endpoints: `/health/live` and `/health/ready`. Model metadata: `/api/v1/model`.
 
-Without a trained model artifact, scoring returns HTTP 503 explicitly; it never fabricates a score. Set `SENTINELGRAPH_MODEL_PATH` to the trained artifact. Configure `SENTINELGRAPH_API_KEY` to require `X-API-Key` on scoring/model routes.
+Without a trained model artifact, scoring returns HTTP 503 explicitly; it never fabricates a score. Set `SENTINELGRAPH_MODEL_PATH` to the trained online artifact. Configure `SENTINELGRAPH_API_KEY` to require `X-API-Key` on scoring/model routes.
+
+## Drift-aware online scoring
+
+The online model stores reference distributions for its training features. The API maintains a bounded rolling window and returns `drift_alert`, `drift_status`, `drifted_features`, and `review_reason` with every score. During the initial monitoring warm-up, if drift is detected, or when an older artifact has no drift reference, the decision is routed to manual review. `drift_alert=false` means only that no monitored feature crossed the PSI threshold; it is not a guarantee of prediction accuracy.
+
+Defaults can be changed with `SENTINELGRAPH_DRIFT_THRESHOLD=0.25`, `SENTINELGRAPH_DRIFT_WINDOW_SIZE=500`, and `SENTINELGRAPH_DRIFT_MIN_SAMPLES=100`. See [drift monitoring](docs/DRIFT_MONITORING.md) for details and limitations. Retrain the online model after updating the code so its artifact includes a training reference.
 
 ## GitLab features
 The `.gitlab-ci.yml` pipeline includes validation, container packaging, tests/coverage, static security checks, and GitLab's SAST, secret-detection, SBOM-based dependency-scanning v2, and container-scanning templates. It publishes JUnit and Cobertura coverage artifacts and uses the GitLab Container Registry for commit-tagged images. Merge-request and issue templates are under `.gitlab/`. Scanner availability and security-report presentation depend on GitLab version, runner configuration, and subscription tier. The Docker build job requires a runner configured for Docker-in-Docker.
@@ -69,7 +80,7 @@ The `.gitlab-ci.yml` pipeline includes validation, container packaging, tests/co
 GitHub Actions mirrors lint, type checks, tests, dependency/static security checks, and container build validation.
 
 ## Production boundary
-This first release intentionally keeps online graph activity in process memory. That is adequate for local demonstration and single-process experimentation, but not horizontally scalable or durable. Before production traffic, externalize point-in-time graph state, add authentication/authorization, rate limiting, managed secrets, durable audit logging, telemetry, load testing, model governance, and independent privacy/security review. See [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md), [operations](docs/OPERATIONS.md), and [GitLab CI setup](docs/GITLAB_CI.md).
+The graph state and drift window currently live in process memory. This is suitable for local demonstration and single-process experimentation, not horizontally scalable or durable operation. Both reset when the API process restarts, and each worker maintains independent state. Before production traffic, externalize point-in-time graph and monitoring state, add authentication/authorization, rate limiting, managed secrets, durable audit logging, telemetry, load testing, model governance, and independent privacy/security review. PSI is a screening alert, not proof of model accuracy or a mechanism that repairs concept drift. See [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md), [operations](docs/OPERATIONS.md), [drift monitoring](docs/DRIFT_MONITORING.md), and [GitLab CI setup](docs/GITLAB_CI.md).
 
 ## License
 MIT — see [LICENSE](LICENSE).
