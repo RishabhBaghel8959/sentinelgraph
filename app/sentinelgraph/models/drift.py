@@ -89,7 +89,7 @@ class FeatureDriftMonitor:
         if not self.available:
             return {
                 "status": "unavailable",
-                "prediction_reliable": None,
+                "drift_alert": None,
                 "sample_count": 0,
                 "window_size": self.window_size,
                 "threshold": self.threshold,
@@ -151,7 +151,7 @@ class FeatureDriftMonitor:
         return {
             **base_result,
             "status": "drift_detected" if drifted else "stable",
-            "prediction_reliable": not bool(drifted),
+            "drift_alert": bool(drifted),
             "max_psi": round(float(max_psi), 6),
             "drifted_features": drifted[:10],
         }
