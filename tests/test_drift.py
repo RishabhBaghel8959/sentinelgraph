@@ -22,9 +22,9 @@ def test_monitor_warms_up_then_reports_stable_distribution():
     stable = monitor.update(baseline.iloc[10:])
 
     assert warming["status"] == "warming_up"
-    assert warming["prediction_reliable"] is None
+    assert warming["drift_alert"] is None
     assert stable["status"] == "stable"
-    assert stable["prediction_reliable"] is True
+    assert stable["drift_alert"] is False
     assert stable["drifted_features"] == []
 
 
@@ -51,7 +51,7 @@ def test_monitor_flags_large_feature_distribution_shift():
     result = monitor.update(shifted)
 
     assert result["status"] == "drift_detected"
-    assert result["prediction_reliable"] is False
+    assert result["drift_alert"] is True
     assert "amount" in result["drifted_features"]
 
 
@@ -61,4 +61,4 @@ def test_monitor_without_reference_is_explicitly_unavailable():
     result = monitor.update(pd.DataFrame({"amount": [10.0]}))
 
     assert result["status"] == "unavailable"
-    assert result["prediction_reliable"] is None
+    assert result["drift_alert"] is None
