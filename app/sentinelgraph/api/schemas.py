@@ -27,7 +27,7 @@ class ScoreResult(BaseModel):
     threshold: float
     signals: list[dict]
     decision: str
-    prediction_reliable: bool | None
+    drift_alert: bool | None
     drift_status: str
     drifted_features: list[str]
     drift_sample_count: int
