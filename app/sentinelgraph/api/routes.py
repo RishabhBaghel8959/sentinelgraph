@@ -47,4 +47,11 @@ def model_status(request: Request) -> dict:
         "available": predictor.available,
         "version": predictor.artifact.get("version") if predictor.available else None,
         "metrics": predictor.artifact.get("metrics") if predictor.available else None,
+        "drift_monitoring": {
+            "available": predictor.drift_monitor_available,
+            "method": "population_stability_index",
+            "threshold": predictor.drift_threshold,
+            "window_size": predictor.drift_window_size,
+            "minimum_samples": predictor.drift_min_samples,
+        },
     }

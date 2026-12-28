@@ -27,6 +27,12 @@ class ScoreResult(BaseModel):
     threshold: float
     signals: list[dict]
     decision: str
+    drift_alert: bool | None
+    drift_status: str
+    drifted_features: list[str]
+    drift_sample_count: int
+    drift_max_psi: float | None
+    review_reason: str | None
 
 
 class BatchScoreRequest(BaseModel):
