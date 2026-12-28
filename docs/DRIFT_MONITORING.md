@@ -23,14 +23,16 @@ features with that reference using the Population Stability Index (PSI).
   resume.
 
 The numeric risk score is still returned when monitoring is warming up or
-drift is detected. It must not be interpreted as independently validated when
-`prediction_reliable` is `false` or `null`.
+drift is detected. `drift_alert` is an alert indicator, not a model-quality guarantee. A
+value of `false` means only that no monitored feature crossed the PSI
+threshold in the current window; it does not establish prediction accuracy.
 
 ## API fields
 
 Each score response includes:
 
-- `prediction_reliable`: `true`, `false`, or `null` while unassessed.
+- `drift_alert`: `true` when at least one feature crosses the PSI threshold,
+  `false` when assessed with no alert, and `null` while unassessed.
 - `drift_status`: `stable`, `drift_detected`, `warming_up`, or
   `unavailable`.
 - `drifted_features`: up to ten features with PSI at or above the threshold.
