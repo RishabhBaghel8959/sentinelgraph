@@ -17,6 +17,7 @@ from sklearn.pipeline import Pipeline
 
 from sentinelgraph.data.schema import validate_transactions
 from sentinelgraph.features.engineering import build_features
+from sentinelgraph.models.drift import build_drift_reference
 
 
 @dataclass
@@ -100,6 +101,7 @@ def train_model(frame: pd.DataFrame, output: str | Path, random_state: int = 42)
         "threshold": threshold,
         "metrics": evaluation.to_dict(),
         "version": "0.1.0",
+        "drift_reference": build_drift_reference(x_train),
         # Aggregated pseudonymous history enables online inference to use prior activity.
         # Treat this artifact as sensitive and restrict access accordingly.
         "graph_state": graph_state,
