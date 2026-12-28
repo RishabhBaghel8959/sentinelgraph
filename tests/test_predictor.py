@@ -1,6 +1,5 @@
 import pandas as pd
 import pytest
-
 from sentinelgraph.models.predictor import OutOfOrderEventError, Predictor
 from sentinelgraph.models.trainer import train_model
 
@@ -58,6 +57,6 @@ def test_predictor_overrides_decision_when_feature_drift_is_detected(
     scored = predictor.score(events)
 
     assert all(item["drift_status"] == "drift_detected" for item in scored)
-    assert all(item["drift_alert"] is False for item in scored)
+    assert all(item["drift_alert"] is True for item in scored)
     assert all(item["decision"] == "manual_review_drift_detected" for item in scored)
     assert "amount" in scored[0]["drifted_features"]
