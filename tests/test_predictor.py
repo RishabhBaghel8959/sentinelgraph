@@ -23,7 +23,7 @@ def test_predictor_scores_newer_event_and_rejects_stale_events(transaction_frame
     assert 0.0 <= scored[0]["risk_score"] <= 1.0
     assert scored[0]["risk_band"] in {"low", "medium", "high"}
     assert scored[0]["drift_status"] == "warming_up"
-    assert scored[0]["prediction_reliable"] is None
+    assert scored[0]["drift_alert"] is None
     assert scored[0]["decision"] == "manual_review_monitor_warming_up"
 
     stale_event = new_event.copy()
@@ -58,6 +58,6 @@ def test_predictor_overrides_decision_when_feature_drift_is_detected(
     scored = predictor.score(events)
 
     assert all(item["drift_status"] == "drift_detected" for item in scored)
-    assert all(item["prediction_reliable"] is False for item in scored)
+    assert all(item["drift_alert"] is False for item in scored)
     assert all(item["decision"] == "manual_review_drift_detected" for item in scored)
     assert "amount" in scored[0]["drifted_features"]
