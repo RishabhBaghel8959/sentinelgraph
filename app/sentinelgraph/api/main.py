@@ -29,6 +29,7 @@ def create_app() -> FastAPI:
         title="SentinelGraph API",
         description="Graph-informed transaction fraud risk scoring with feature-drift monitoring.",
         version=__version__,
+        lifespan=lifespan,
     )
     application.add_middleware(
         CORSMiddleware,
