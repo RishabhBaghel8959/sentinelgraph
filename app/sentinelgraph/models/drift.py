@@ -119,7 +119,7 @@ class FeatureDriftMonitor:
             return {
                 **base_result,
                 "status": "warming_up",
-                "prediction_reliable": None,
+                "drift_alert": None,
             }
 
         feature_scores: dict[str, float] = {}
@@ -139,7 +139,7 @@ class FeatureDriftMonitor:
             return {
                 **base_result,
                 "status": "unavailable",
-                "prediction_reliable": None,
+                "drift_alert": None,
             }
 
         drifted = sorted(
