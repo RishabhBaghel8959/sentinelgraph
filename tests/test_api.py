@@ -1,6 +1,7 @@
 import pytest
-import sentinelgraph.api.main as main_module
 from fastapi.testclient import TestClient
+
+import sentinelgraph.api.main as main_module
 from sentinelgraph.api.main import app
 from sentinelgraph.models.predictor import Predictor
 
@@ -8,7 +9,11 @@ from sentinelgraph.models.predictor import Predictor
 @pytest.fixture
 def client(monkeypatch, tmp_path):
     missing_artifact = tmp_path / "missing-model.joblib"
-    monkeypatch.setattr(main_module, "Predictor", lambda _: Predictor(str(missing_artifact)))
+    monkeypatch.setattr(
+        main_module,
+        "Predictor",
+        lambda *_args, **_kwargs: Predictor(str(missing_artifact)),
+    )
     with TestClient(app) as test_client:
         yield test_client
 
@@ -23,6 +28,7 @@ def test_model_status_without_artifact(client):
     response = client.get("/api/v1/model")
     assert response.status_code == 200
     assert response.json()["available"] is False
+    assert response.json()["drift_monitoring"]["available"] is False
 
 
 def test_score_fails_explicitly_without_model(client):
@@ -44,7 +50,7 @@ def test_invalid_api_payload_is_rejected(client):
         "/api/v1/score",
         json={
             "transaction_id": "t1",
-            "timestamp": "2025-01-01T10:00:00",  # timezone required
+            "timestamp": "2025-01-01T10:00:00",
             "sender_id": "a",
             "receiver_id": "b",
             "amount": -1,
