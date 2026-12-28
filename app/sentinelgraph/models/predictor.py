@@ -129,7 +129,7 @@ class Predictor:
                             },
                         ],
                         "decision": decision or model_decision,
-                        "prediction_reliable": drift["prediction_reliable"],
+                        "drift_alert": drift["drift_alert"],
                         "drift_status": drift_status,
                         "drifted_features": drift["drifted_features"],
                         "drift_sample_count": drift["sample_count"],
