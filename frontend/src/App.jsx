@@ -168,8 +168,10 @@ function App() {
   }, [apiRequest, base]);
 
   useEffect(() => {
+    // Initial connection check only. Connection edits are applied with "Test connection".
     refresh();
-  }, [refresh]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const metrics = model?.metrics || {};
   const driftConfig = model?.drift_monitoring || {};
@@ -248,7 +250,8 @@ function App() {
 
   const scoreBars = scoreTrend.map((item, index) => {
     const score = Math.max(0, Math.min(1, item.result.risk_score));
-    return { x: index * 42 + 12, y: 118 - score * 92, score };
+    const x = scoreTrend.length === 1 ? 240 : 12 + (index / (scoreTrend.length - 1)) * 456;
+    return { x, y: 118 - score * 92, score };
   });
   const trendLine = scoreBars.map((point) => `${point.x},${point.y}`).join(" ");
 
