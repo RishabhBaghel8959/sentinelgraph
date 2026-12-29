@@ -13,6 +13,7 @@
 - Reports precision, recall, F1, ROC-AUC, average precision, and confusion matrix.
 - Serves health, model status, single-score, and batch-score API endpoints.
 - Returns risk scores, review bands, and observable feature signals.
+- Includes a React operator dashboard for transaction scoring, model metrics, recent session activity, and PSI drift monitoring.
 - Includes containerized development and CI/CD definitions for GitHub and GitLab.
 
 ## Architecture
@@ -34,6 +35,7 @@ flowchart LR
 
 ## Repository structure
 ```text
+frontend/       React, Vite, Tailwind CSS operator dashboard
 app/sentinelgraph/
   api/          FastAPI routes and schemas
   core/         Settings and structured logging
@@ -67,6 +69,21 @@ uvicorn sentinelgraph.api.main:app --host 0.0.0.0 --port 8000
 Explore OpenAPI at `http://localhost:8000/docs`. Health endpoints: `/health/live` and `/health/ready`. Model metadata: `/api/v1/model`.
 
 Without a trained model artifact, scoring returns HTTP 503 explicitly; it never fabricates a score. Set `SENTINELGRAPH_MODEL_PATH` to the trained online artifact. Configure `SENTINELGRAPH_API_KEY` to require `X-API-Key` on scoring/model routes.
+
+## Operator dashboard
+
+A React + Vite + Tailwind CSS dashboard is available in `frontend/`. Start the FastAPI backend first, then in a second terminal run:
+
+```powershell
+cd frontend
+Copy-Item .env.example .env
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`. The Vite development server proxies `/api` and `/health` to `http://127.0.0.1:8000` by default. Set `SENTINELGRAPH_API_URL` in `frontend/.env` to use another backend. If API-key authentication is enabled, enter the key through the dashboard's Connection panel.
+
+The dashboard shows model holdout metrics from the API and keeps recent scoring activity in the current browser session only; the backend does not yet provide a persistent transaction-history endpoint. See [frontend setup and data boundaries](frontend/README.md).
 
 ## Drift-aware online scoring
 
