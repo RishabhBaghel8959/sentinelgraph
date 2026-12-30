@@ -12,6 +12,7 @@ import {
   Gauge,
   LayoutDashboard,
   LockKeyhole,
+  LogOut,
   Network,
   RefreshCw,
   Search,
@@ -20,6 +21,8 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  UserRound,
+  Users,
   X,
   Zap,
 } from "lucide-react";
@@ -106,9 +109,98 @@ function EmptyState({ icon: Icon = Activity, title, text }) {
   );
 }
 
+function AuthScreen({ base, mode, setMode, form, setForm, onSubmit, busy, error }) {
+  return (
+    <div className="auth-shell">
+      <section className="auth-card">
+        <div className="auth-brand">
+          <div className="brand-mark"><Network size={22} /></div>
+          <div>
+            <strong>SentinelGraph</strong>
+            <span>RISK INTELLIGENCE</span>
+          </div>
+        </div>
+        <div className="auth-eyebrow"><ShieldCheck size={14} /> SECURE WORKSPACE ACCESS</div>
+        <h1>{mode === "register" ? "Create your account" : "Welcome back."}</h1>
+        <p className="auth-description">
+          {mode === "register"
+            ? "Register for a viewer account. An administrator can grant additional permissions."
+            : "Sign in with your SentinelGraph account to access your workspace."}
+        </p>
+        <form className="auth-form" onSubmit={onSubmit}>
+          {mode === "register" && (
+            <label className="field">
+              Full name
+              <input
+                value={form.full_name}
+                onChange={(event) => setForm({ ...form, full_name: event.target.value })}
+                minLength={2}
+                maxLength={120}
+                autoComplete="name"
+                required
+              />
+            </label>
+          )}
+          <label className="field">
+            Email address
+            <input
+              type="email"
+              value={form.email}
+              onChange={(event) => setForm({ ...form, email: event.target.value })}
+              autoComplete="email"
+              required
+            />
+          </label>
+          <label className="field">
+            Password
+            <input
+              type="password"
+              value={form.password}
+              onChange={(event) => setForm({ ...form, password: event.target.value })}
+              minLength={mode === "register" ? 12 : 1}
+              maxLength={128}
+              autoComplete={mode === "register" ? "new-password" : "current-password"}
+              required
+            />
+            {mode === "register" && <small className="auth-hint">Use at least 12 characters.</small>}
+          </label>
+          {error && <div className="inline-error"><AlertTriangle size={15} />{error}</div>}
+          <button className="button-primary auth-submit" disabled={busy} type="submit">
+            {busy ? <RefreshCw size={16} className="spin" /> : <LockKeyhole size={16} />}
+            {busy ? "Please wait…" : mode === "register" ? "Create viewer account" : "Sign in"}
+          </button>
+        </form>
+        <div className="auth-switch">
+          {mode === "register" ? "Already have an account?" : "New to SentinelGraph?"}
+          <button
+            type="button"
+            onClick={() => {
+              setMode(mode === "register" ? "login" : "register");
+            }}
+          >
+            {mode === "register" ? "Sign in" : "Create account"}
+          </button>
+        </div>
+        <div className="auth-security-note">
+          <LockKeyhole size={14} />
+          Access is protected by short-lived JWT sessions and role-based permissions.
+        </div>
+        <div className="auth-api-note">API · {base || "Local development proxy"}</div>
+      </section>
+    </div>
+  );
+}
+
 function App() {
   const [apiBase, setApiBase] = useState(API_BASE_DEFAULT);
-  const [apiKey, setApiKey] = useState("");
+  const [accessToken, setAccessToken] = useState("");
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authMode, setAuthMode] = useState("login");
+  const [authForm, setAuthForm] = useState({ full_name: "", email: "", password: "" });
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [users, setUsers] = useState([]);
+  const [usersError, setUsersError] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [health, setHealth] = useState("checking");
   const [model, setModel] = useState(null);
@@ -132,17 +224,23 @@ function App() {
   const apiRequest = useCallback(async (path, options = {}) => {
     const headers = {
       "Content-Type": "application/json",
-      ...(apiKey.trim() ? { "X-API-Key": apiKey.trim() } : {}),
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       ...(options.headers || {}),
     };
     const response = await fetch(`${base}${path}`, { ...options, headers });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
+      if (response.status === 401 && accessToken) {
+        setAccessToken("");
+        setCurrentUser(null);
+        setUsers([]);
+        setTransactions([]);
+      }
       const detail = typeof body.detail === "string" ? body.detail : `Request failed (${response.status})`;
       throw new Error(detail);
     }
     return body;
-  }, [apiKey, base]);
+  }, [accessToken, base]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -152,7 +250,7 @@ function App() {
       if (response.ok && body.model_available) return "ready";
       return body.status || "not_ready";
     });
-    const modelPromise = apiRequest("/api/v1/model");
+    const modelPromise = accessToken ? apiRequest("/api/v1/model") : Promise.resolve(null);
     const [healthResult, modelResult] = await Promise.allSettled([healthPromise, modelPromise]);
 
     if (healthResult.status === "fulfilled") setHealth(healthResult.value);
@@ -165,13 +263,121 @@ function App() {
       setModelError(modelResult.reason?.message || "Unable to load model status");
     }
     setRefreshing(false);
-  }, [apiRequest, base]);
+  }, [accessToken, apiRequest, base]);
 
   useEffect(() => {
-    // Initial connection check only. Connection edits are applied with "Test connection".
     refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refresh]);
+
+  const handleAuthSubmit = async (event) => {
+    event.preventDefault();
+    setAuthError("");
+    setAuthBusy(true);
+    try {
+      if (authMode === "register") {
+        const registration = await fetch(`${base}/api/v1/auth/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: authForm.email.trim(),
+            full_name: authForm.full_name.trim(),
+            password: authForm.password,
+          }),
+        });
+        const registrationBody = await registration.json().catch(() => ({}));
+        if (!registration.ok) {
+          throw new Error(typeof registrationBody.detail === "string"
+            ? registrationBody.detail
+            : `Registration failed (${registration.status})`);
+        }
+      }
+
+      const credentials = new URLSearchParams({
+        username: authForm.email.trim(),
+        password: authForm.password,
+      });
+      const response = await fetch(`${base}/api/v1/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: credentials,
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof body.detail === "string" ? body.detail : "Sign in failed");
+      }
+
+      setAccessToken(body.access_token);
+      setCurrentUser(body.user);
+      setAuthForm((value) => ({ ...value, password: "" }));
+      setAuthMode("login");
+      setTransactions([]);
+      setNotice(authMode === "register" ? "Account created. Welcome to SentinelGraph." : "Signed in successfully.");
+    } catch (error) {
+      setAuthError(error.message || "Authentication failed.");
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const logout = () => {
+    setAccessToken("");
+    setCurrentUser(null);
+    setUsers([]);
+    setTransactions([]);
+    setModel(null);
+    setModelError("");
+    setAuthError("");
+    setNotice("");
+  };
+
+  const isAdmin = currentUser?.role === "admin";
+  const canScore = currentUser?.role === "admin" || currentUser?.role === "analyst";
+  const visibleNavItems = NAV_ITEMS.filter((item) => item.id !== "score" || canScore);
+
+  const loadUsers = useCallback(async () => {
+    if (currentUser?.role !== "admin") {
+      setUsers([]);
+      return;
+    }
+    try {
+      const result = await apiRequest("/api/v1/auth/users");
+      setUsers(result);
+      setUsersError("");
+    } catch (error) {
+      setUsersError(error.message || "Could not load accounts");
+    }
+  }, [apiRequest, currentUser]);
+
+  useEffect(() => {
+    if (currentUser?.role === "admin") loadUsers();
+    else setUsers([]);
+  }, [currentUser?.role, loadUsers]);
+
+  const updateUserRole = async (userId, role) => {
+    try {
+      await apiRequest(`/api/v1/auth/users/${userId}/role`, {
+        method: "PATCH",
+        body: JSON.stringify({ role }),
+      });
+      await loadUsers();
+      setNotice("User role updated.");
+    } catch (error) {
+      setUsersError(error.message || "Role update failed");
+    }
+  };
+
+  const updateUserActive = async (userId, isActive) => {
+    try {
+      await apiRequest(`/api/v1/auth/users/${userId}/active`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_active: isActive }),
+      });
+      await loadUsers();
+      setNotice(isActive ? "Account activated." : "Account deactivated.");
+    } catch (error) {
+      setUsersError(error.message || "Account update failed");
+    }
+  };
 
   const metrics = model?.metrics || {};
   const driftConfig = model?.drift_monitoring || {};
@@ -255,6 +461,24 @@ function App() {
   });
   const trendLine = scoreBars.map((point) => `${point.x},${point.y}`).join(" ");
 
+  if (!accessToken || !currentUser) {
+    return (
+      <AuthScreen
+        base={base}
+        mode={authMode}
+        setMode={(mode) => {
+          setAuthMode(mode);
+          setAuthError("");
+        }}
+        form={authForm}
+        setForm={setAuthForm}
+        onSubmit={handleAuthSubmit}
+        busy={authBusy}
+        error={authError}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -268,7 +492,7 @@ function App() {
 
         <div className="sidebar-section-label">WORKSPACE</div>
         <nav className="nav-list" aria-label="Main navigation">
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+          {visibleNavItems.map(({ id, label, icon: Icon }) => (
             <button
               className={`nav-item ${activeNav === id ? "nav-item-active" : ""}`}
               key={id}
@@ -294,8 +518,8 @@ function App() {
         <div className="sidebar-footer">
           <div className="avatar">SG</div>
           <div className="footer-copy">
-            <strong>SentinelGraph</strong>
-            <span>Research workspace · v0.1.0</span>
+            <strong>{currentUser.full_name}</strong>
+            <span>{currentUser.email} · {currentUser.role}</span>
           </div>
           <CircleHelp size={17} />
         </div>
@@ -315,9 +539,13 @@ function App() {
             <button className="icon-button" onClick={refresh} disabled={refreshing} title="Refresh model status" type="button">
               <RefreshCw size={17} className={refreshing ? "spin" : ""} />
             </button>
+            <Pill tone="neutral"><UserRound size={12} /> {currentUser.full_name} · {currentUser.role}</Pill>
             <button className="settings-button" onClick={() => setShowSettings((value) => !value)} type="button">
               <Settings2 size={17} />
               <span>Connection</span>
+            </button>
+            <button className="icon-button" onClick={logout} title="Sign out" type="button" aria-label="Sign out">
+              <LogOut size={16} />
             </button>
           </div>
         </header>
@@ -328,14 +556,10 @@ function App() {
               <div><strong>API connection</strong><p>Blank base URL uses the local Vite proxy.</p></div>
               <button className="icon-button" onClick={() => setShowSettings(false)} type="button" aria-label="Close settings"><X size={16} /></button>
             </div>
-            <div className="connection-fields">
+            <div className="connection-fields connection-fields-single">
               <label>
                 API base URL
                 <input value={apiBase} onChange={(event) => setApiBase(event.target.value)} placeholder="Leave blank for local proxy" />
-              </label>
-              <label>
-                API key <span className="field-optional">optional</span>
-                <input value={apiKey} onChange={(event) => setApiKey(event.target.value)} type="password" placeholder="Only needed when API authentication is enabled" autoComplete="off" />
               </label>
               <button className="button-primary connection-save" onClick={refresh} disabled={refreshing} type="button">
                 <RefreshCw size={15} /> Test connection
@@ -360,7 +584,7 @@ function App() {
           {modelError && (
             <div className="alert-banner alert-banner-danger">
               <AlertTriangle size={18} />
-              <div><strong>Model status could not be loaded</strong><span>{modelError}. Check the API URL and, if enabled, provide the API key in Connection.</span></div>
+              <div><strong>Model status could not be loaded</strong><span>{modelError}. Check the API URL, or sign in again if your access token expired.</span></div>
               <button onClick={refresh} type="button">Retry</button>
             </div>
           )}
@@ -377,6 +601,61 @@ function App() {
             <MetricCard label="Drift alerts" value={formatNumber(driftDetectedCount)} hint="Confirmed PSI threshold alerts" icon={AlertTriangle} tone="violet" />
           </section>
 
+          {isAdmin && (
+            <section className="panel users-admin-panel">
+              <div className="panel-header compact-header">
+                <div>
+                  <div className="panel-kicker">ACCESS CONTROL</div>
+                  <h2>User management</h2>
+                  <p>Admin-only · roles are enforced by the API.</p>
+                </div>
+                <Pill tone="success" dot>Administrator</Pill>
+              </div>
+              {usersError && <div className="inline-error"><AlertTriangle size={15} />{usersError}</div>}
+              {users.length ? (
+                <div className="table-scroll">
+                  <table className="activity-table">
+                    <thead><tr><th>User</th><th>Email</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
+                    <tbody>
+                      {users.map((account) => (
+                        <tr key={account.id}>
+                          <td><strong>{account.full_name}</strong></td>
+                          <td>{account.email}</td>
+                          <td>
+                            <select
+                              className="role-select"
+                              value={account.role}
+                              disabled={account.id === currentUser.id}
+                              onChange={(event) => updateUserRole(account.id, event.target.value)}
+                            >
+                              <option value="viewer">Viewer</option>
+                              <option value="analyst">Analyst</option>
+                              <option value="admin">Admin</option>
+                            </select>
+                          </td>
+                          <td><Pill tone={account.is_active ? "success" : "danger"}>{account.is_active ? "Active" : "Disabled"}</Pill></td>
+                          <td>
+                            <button
+                              className="text-action"
+                              type="button"
+                              disabled={account.id === currentUser.id}
+                              onClick={() => updateUserActive(account.id, !account.is_active)}
+                            >
+                              {account.is_active ? "Disable" : "Activate"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <EmptyState icon={Users} title="No user accounts loaded" text="Refresh the dashboard or check administrator access." />
+              )}
+              <div className="users-footnote">New registrations receive viewer access. Promote trusted users only when their responsibilities require it.</div>
+            </section>
+          )}
+
           <div className="primary-grid">
             <section className="panel scoring-panel" id="score">
               <div className="panel-header">
@@ -388,6 +667,12 @@ function App() {
                 <div className="panel-symbol"><Fingerprint size={21} /></div>
               </div>
 
+              {!canScore && (
+                <div className="role-notice">
+                  <LockKeyhole size={16} />
+                  <span>Your account is a <strong>viewer</strong>. You can inspect model status, but an administrator must grant analyst access before you can score transactions.</span>
+                </div>
+              )}
               <form className="score-form" onSubmit={submitScore}>
                 <div className="form-grid">
                   <label className="field field-wide">
@@ -410,7 +695,7 @@ function App() {
                 {scoreError && <div className="inline-error"><AlertTriangle size={15} />{scoreError}</div>}
                 <div className="form-footer">
                   <span><LockKeyhole size={14} /> Timestamp is generated automatically in UTC.</span>
-                  <button className="button-primary" type="submit" disabled={scoring || health !== "ready"}>
+                  <button className="button-primary" type="submit" disabled={scoring || health !== "ready" || !canScore}>
                     {scoring ? <RefreshCw size={16} className="spin" /> : <Zap size={16} />}
                     {scoring ? "Scoring…" : "Analyze transaction"}
                   </button>
