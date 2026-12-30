@@ -1,21 +1,32 @@
 # SentinelGraph React dashboard
 
-A browser-based operator dashboard for the existing SentinelGraph FastAPI service.
+A browser-based operator dashboard for the SentinelGraph FastAPI service, with JWT sign-in and role-aware controls.
 
 ## Features
 
+- Register a viewer account or sign in using email and password.
+- Keeps the short-lived JWT in React memory only; reloading the page requires signing in again.
 - Reads model availability, model holdout metrics, and drift configuration from `GET /api/v1/model`.
-- Checks readiness through `GET /health/ready`.
-- Scores transactions through `POST /api/v1/score`.
+- Checks readiness through the public `GET /health/ready` endpoint.
+- Scores transactions through `POST /api/v1/score` for analyst and admin roles.
 - Displays risk scores, risk bands, decisions, PSI alert state, flagged features, and warm-up progress.
-- Shows a recent scoring feed and risk distribution for the current browser session only.
-- Accepts an API key when `SENTINELGRAPH_API_KEY` is configured on the backend.
+- Shows recent scoring activity and risk distribution from the current browser session only.
+- Shows an administrator-only user-management panel for role changes and account activation.
 - Uses a Vite proxy in development so the default browser origin `http://localhost:3000` does not require a new CORS configuration.
+
+## Roles
+
+- `viewer`: can inspect model metadata; cannot score transactions.
+- `analyst`: can inspect model metadata and score transactions.
+- `admin`: can do everything an analyst can and manage user roles/accounts.
+
+New registrations always receive the `viewer` role. An administrator must promote a trusted user to analyst if they need to score transactions. The API enforces this independently of the UI.
 
 ## Requirements
 
 - Node.js 20.19+ (or 22.12+)
 - The SentinelGraph FastAPI service running on port 8000 with a trained online model artifact.
+- A configured JWT signing secret and initialized SQL database.
 
 ## Run locally
 
@@ -28,27 +39,27 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`.
+Open `http://localhost:3000`. By default, Vite proxies `/api` and `/health` to `http://127.0.0.1:8000`. To point at another backend, edit `SENTINELGRAPH_API_URL` in `frontend/.env` and restart Vite.
 
-By default, Vite proxies `/api` and `/health` to `http://127.0.0.1:8000`. To point at another backend, edit `SENTINELGRAPH_API_URL` in `frontend/.env` and restart Vite.
+## Sign-in
 
-Alternatively, set `VITE_API_BASE_URL` to an absolute API origin. In that case, configure the backend's `SENTINELGRAPH_CORS_ORIGINS` to include the dashboard's exact origin.
+First configure `SENTINELGRAPH_JWT_SECRET_KEY` in the root `.env` file, start the API, and bootstrap an administrator with:
 
-## API key
+```powershell
+sentinelgraph create-admin --email admin@example.com --name "SentinelGraph Admin"
+```
 
-If the backend has `SENTINELGRAPH_API_KEY` configured, open **Connection** in the dashboard and enter the key. It is held only in React memory for the current page session; it is not written to local storage.
+The password is requested interactively. Sign in as this administrator, then register users and promote the accounts that need analyst access.
 
 ## Data boundaries
 
-The backend currently exposes model metadata and transaction scoring, but it does not expose a durable transaction-history endpoint. Therefore:
-
-- Model metrics come from the backend's saved holdout evaluation.
+- Model metrics come from the backend's saved holdout evaluation, not live production outcomes.
 - Recent transaction rows, counts, and risk distribution are based only on successful scores made in the currently open browser session.
-- Refreshing the page clears this browser-session feed.
-- The drift panel displays the last returned scoring assessment. Before the first score it shows that monitoring has not started.
+- Refreshing the page clears this browser-session feed and the in-memory access token.
+- User identity, active status, and role are stored in SQL and checked by the backend on each protected request.
 
 The PSI monitor begins in `warming_up` and only assesses a window after its configured minimum sample count. A `drift_alert=false` value is not a guarantee of prediction accuracy.
 
 ## Production boundary
 
-This is a local operator dashboard for a research prototype. Do not expose the API key in a public browser deployment. A public deployment should use an authenticated backend-for-frontend, managed secrets, TLS, access controls, and server-side audit storage. The current in-process graph/drift state is not shared across multiple API workers.
+Use HTTPS, a managed SQL database, managed JWT secrets, rate limiting on registration/login, audit logging for admin operations, and a backend session/token strategy with centralized revocation if required. Do not expose database credentials or signing secrets in the browser. The dashboard never stores the JWT in localStorage, but any browser-held access token remains accessible to same-origin JavaScript while the page is open.

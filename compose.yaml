@@ -7,8 +7,10 @@ services:
       - .env
     environment:
       SENTINELGRAPH_MODEL_PATH: /app/artifacts/model.joblib
+      SENTINELGRAPH_DATABASE_URL: sqlite:////app/data/sentinelgraph.db
     volumes:
       - ./artifacts:/app/artifacts:ro
+      - sentinelgraph_data:/app/data
     read_only: true
     tmpfs:
       - /tmp
@@ -17,3 +19,6 @@ services:
     cap_drop:
       - ALL
     restart: unless-stopped
+
+volumes:
+  sentinelgraph_data:

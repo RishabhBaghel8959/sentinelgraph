@@ -12,6 +12,8 @@
 - Routes predictions to manual review while drift monitoring is warming up, unavailable, or detects drift.
 - Reports precision, recall, F1, ROC-AUC, average precision, and confusion matrix.
 - Serves health, model status, single-score, and batch-score API endpoints.
+- Stores user accounts in SQL with Argon2 password hashes and short-lived JWT access tokens.
+- Enforces viewer, analyst, and admin roles server-side for model access, transaction scoring, and user management.
 - Returns risk scores, review bands, and observable feature signals.
 - Includes a React operator dashboard for transaction scoring, model metrics, recent session activity, and PSI drift monitoring.
 - Includes containerized development and CI/CD definitions for GitHub and GitLab.
@@ -61,14 +63,16 @@ python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
 python -m pip install -e ".[dev]"
 cp .env.example .env
+# Generate a secret, then paste it into .env as SENTINELGRAPH_JWT_SECRET_KEY
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 python scripts/generate_synthetic_data.py --rows 1200
 sentinelgraph train --input data/sample_transactions.csv --output artifacts/model.joblib
 uvicorn sentinelgraph.api.main:app --host 0.0.0.0 --port 8000
 ```
 
-Explore OpenAPI at `http://localhost:8000/docs`. Health endpoints: `/health/live` and `/health/ready`. Model metadata: `/api/v1/model`.
+OpenAPI: `http://localhost:8000/docs`. Health endpoints: `/health/live` and `/health/ready`. Create the first admin in a second terminal with `sentinelgraph create-admin --email admin@example.com --name "SentinelGraph Admin"`, then sign in to the dashboard. Model metadata: `/api/v1/model`.
 
-Without a trained model artifact, scoring returns HTTP 503 explicitly; it never fabricates a score. Set `SENTINELGRAPH_MODEL_PATH` to the trained online artifact. Configure `SENTINELGRAPH_API_KEY` to require `X-API-Key` on scoring/model routes.
+Without a trained model artifact, scoring returns HTTP 503 explicitly; it never fabricates a score. Set `SENTINELGRAPH_MODEL_PATH` to the trained online artifact. Configure `SENTINELGRAPH_JWT_SECRET_KEY` and `SENTINELGRAPH_DATABASE_URL` to enable account authentication and SQL storage. See [authentication and RBAC](docs/AUTHENTICATION_AND_RBAC.md) for setup.
 
 ## Operator dashboard
 
@@ -81,9 +85,27 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. The Vite development server proxies `/api` and `/health` to `http://127.0.0.1:8000` by default. Set `SENTINELGRAPH_API_URL` in `frontend/.env` to use another backend. If API-key authentication is enabled, enter the key through the dashboard's Connection panel.
+Open `http://localhost:3000`. The Vite development server proxies `/api` and `/health` to `http://127.0.0.1:8000` by default. Set `SENTINELGRAPH_API_URL` in `frontend/.env` to use another backend. Sign in with a registered account; dashboard permissions follow the user's server-verified role.
 
 The dashboard shows model holdout metrics from the API and keeps recent scoring activity in the current browser session only; the backend does not yet provide a persistent transaction-history endpoint. See [frontend setup and data boundaries](frontend/README.md).
+
+## Authentication and RBAC
+
+SentinelGraph uses Argon2id password hashes, a SQL `users` table, and short-lived JWT access tokens. New self-registered users receive the `viewer` role. Analysts and admins can score transactions; only admins can manage users. Roles are checked against the database on each protected request.
+
+Generate a unique signing key and set it in the root `.env` file:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Use that output for `SENTINELGRAPH_JWT_SECRET_KEY`. Then start the API and create the first administrator with a hidden interactive password prompt:
+
+```powershell
+sentinelgraph create-admin --email admin@example.com --name "SentinelGraph Admin"
+```
+
+Register users through the dashboard or `POST /api/v1/auth/register`; an administrator can promote selected users to `analyst`. The local default database is `data/sentinelgraph.db`. See [authentication and RBAC setup](docs/AUTHENTICATION_AND_RBAC.md) and [security policy](docs/SECURITY.md) for configuration and deployment limits.
 
 ## Drift-aware online scoring
 

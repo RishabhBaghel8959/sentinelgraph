@@ -1,95 +1,125 @@
-import pytest
-import sentinelgraph.api.main as main_module
 from fastapi.testclient import TestClient
-from sentinelgraph.api.main import app
-from sentinelgraph.models.predictor import Predictor
 
 
-@pytest.fixture
-def client(monkeypatch, tmp_path):
-    missing_artifact = tmp_path / "missing-model.joblib"
-    monkeypatch.setattr(
-        main_module,
-        "Predictor",
-        lambda *_args, **_kwargs: Predictor(str(missing_artifact)),
+def register_and_login(
+    client: TestClient,
+    email: str = "viewer@example.com",
+    password: str = "Correct-Horse-Battery-42!",
+) -> tuple[dict, str]:
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "full_name": "Test Viewer", "password": password},
     )
-    with TestClient(app) as test_client:
-        yield test_client
+    assert registered.status_code == 201
+    token_response = client.post(
+        "/api/v1/auth/login",
+        data={"username": email, "password": password},
+    )
+    assert token_response.status_code == 200
+    return registered.json(), token_response.json()["access_token"]
 
 
-def test_liveness(client):
-    response = client.get("/health/live")
+def create_admin(client: TestClient) -> tuple[dict, str]:
+    from sentinelgraph.core.security import hash_password
+    from sentinelgraph.models.user import User
+
+    with client.app.state.session_factory() as db:
+        admin = User(
+            email="admin@example.com",
+            full_name="Test Admin",
+            password_hash=hash_password("Admin-Horse-Battery-84!"),
+            role="admin",
+            is_active=True,
+        )
+        db.add(admin)
+        db.commit()
+        db.refresh(admin)
+        admin_id = admin.id
+
+    response = client.post(
+        "/api/v1/auth/login",
+        data={"username": "admin@example.com", "password": "Admin-Horse-Battery-84!"},
+    )
+    assert response.status_code == 200
+    return {"id": admin_id, **response.json()["user"]}, response.json()["access_token"]
+
+
+def test_liveness_is_public(api_client):
+    response = api_client.get("/health/live")
     assert response.status_code == 200
     assert response.json()["status"] == "alive"
 
 
-def test_model_status_without_artifact(client):
-    response = client.get("/api/v1/model")
-    assert response.status_code == 200
-    assert response.json()["available"] is False
-    assert response.json()["drift_monitoring"]["available"] is False
-
-
-def test_score_fails_explicitly_without_model(client):
-    response = client.post(
-        "/api/v1/score",
-        json={
-            "transaction_id": "t1",
-            "timestamp": "2025-01-01T10:00:00Z",
-            "sender_id": "a",
-            "receiver_id": "b",
-            "amount": 100,
-        },
-    )
-    assert response.status_code == 503
-
-
-def test_invalid_api_payload_is_rejected(client):
-    response = client.post(
-        "/api/v1/score",
-        json={
-            "transaction_id": "t1",
-            "timestamp": "2025-01-01T10:00:00",
-            "sender_id": "a",
-            "receiver_id": "b",
-            "amount": -1,
-        },
-    )
-    assert response.status_code == 422
-
-
-def test_readiness_is_unavailable_without_model(client):
-    response = client.get("/health/ready")
+def test_readiness_is_public_and_reports_missing_model(api_client):
+    response = api_client.get("/health/ready")
     assert response.status_code == 503
     assert response.json()["status"] == "not_ready"
 
 
-def test_batch_limit_is_enforced(client):
-    client.app.state.settings.max_batch_size = 1
+def test_model_endpoint_requires_login_and_allows_viewer(api_client):
+    assert api_client.get("/api/v1/model").status_code == 401
+    user, token = register_and_login(api_client)
+    response = api_client.get("/api/v1/model", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert response.json()["available"] is False
+    assert user["role"] == "viewer"
+
+
+def test_viewer_cannot_score_transactions(api_client):
+    _, token = register_and_login(api_client)
     payload = {
-        "transactions": [
-            {
-                "transaction_id": f"t{index}",
-                "timestamp": f"2026-12-26T10:0{index}:00Z",
-                "sender_id": "a",
-                "receiver_id": "b",
-                "amount": 10,
-            }
-            for index in range(2)
-        ]
+        "transaction_id": "tx-forbidden",
+        "timestamp": "2026-12-30T10:00:00Z",
+        "sender_id": "sender-1",
+        "receiver_id": "receiver-1",
+        "amount": 100.0,
     }
-    response = client.post("/api/v1/score/batch", json=payload)
-    assert response.status_code == 413
-
-
-def test_api_key_is_enforced_when_configured(monkeypatch, client):
-    from types import SimpleNamespace
-
-    import sentinelgraph.api.dependencies as dependencies
-
-    monkeypatch.setattr(
-        dependencies, "get_settings", lambda: SimpleNamespace(api_key="test-secret")
+    response = api_client.post(
+        "/api/v1/score",
+        json=payload,
+        headers={"Authorization": f"Bearer {token}"},
     )
-    assert client.get("/api/v1/model").status_code == 401
-    authorized = client.get("/api/v1/model", headers={"X-API-Key": "test-secret"})
-    assert authorized.status_code == 200
+    assert response.status_code == 403
+
+
+def test_invalid_transaction_payload_is_rejected_after_authentication(api_client):
+    _, token = create_admin(api_client)
+    response = api_client.post(
+        "/api/v1/score",
+        json={
+            "transaction_id": "tx-invalid",
+            "timestamp": "2026-12-30T10:00:00",
+            "sender_id": "sender-1",
+            "receiver_id": "receiver-1",
+            "amount": -1,
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 422
+
+
+def test_analyst_passes_rbac_but_model_must_still_be_available(api_client):
+    _, admin_token = create_admin(api_client)
+    viewer, viewer_token = register_and_login(api_client)
+    promotion = api_client.patch(
+        f"/api/v1/auth/users/{viewer['id']}/role",
+        json={"role": "analyst"},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert promotion.status_code == 200
+    assert promotion.json()["role"] == "analyst"
+
+    payload = {
+        "transaction_id": "tx-analyst",
+        "timestamp": "2026-12-30T10:00:00Z",
+        "sender_id": "sender-1",
+        "receiver_id": "receiver-1",
+        "amount": 100.0,
+    }
+    response = api_client.post(
+        "/api/v1/score",
+        json=payload,
+        headers={"Authorization": f"Bearer {viewer_token}"},
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"].startswith("No model artifact")

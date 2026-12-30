@@ -1,7 +1,7 @@
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from sentinelgraph.api.dependencies import verify_api_key
+from sentinelgraph.api.auth_dependencies import require_roles
 from sentinelgraph.api.schemas import (
     BatchScoreRequest,
     BatchScoreResponse,
@@ -10,7 +10,7 @@ from sentinelgraph.api.schemas import (
 )
 from sentinelgraph.models.predictor import ModelNotAvailableError, OutOfOrderEventError
 
-router = APIRouter(prefix="/api/v1", dependencies=[Depends(verify_api_key)])
+router = APIRouter(prefix="/api/v1", tags=["risk scoring"])
 
 
 def _score(request: Request, items: list[TransactionInput]) -> list[ScoreResult]:
@@ -29,18 +29,29 @@ def _score(request: Request, items: list[TransactionInput]) -> list[ScoreResult]
     ]
 
 
-@router.post("/score", response_model=ScoreResult)
+@router.post(
+    "/score",
+    response_model=ScoreResult,
+    dependencies=[Depends(require_roles("admin", "analyst"))],
+)
 def score_transaction(item: TransactionInput, request: Request) -> ScoreResult:
     return _score(request, [item])[0]
 
 
-@router.post("/score/batch", response_model=BatchScoreResponse)
+@router.post(
+    "/score/batch",
+    response_model=BatchScoreResponse,
+    dependencies=[Depends(require_roles("admin", "analyst"))],
+)
 def score_batch(payload: BatchScoreRequest, request: Request) -> BatchScoreResponse:
     results = _score(request, payload.transactions)
     return BatchScoreResponse(results=results, count=len(results))
 
 
-@router.get("/model")
+@router.get(
+    "/model",
+    dependencies=[Depends(require_roles("admin", "analyst", "viewer"))],
+)
 def model_status(request: Request) -> dict:
     predictor = request.app.state.predictor
     return {
