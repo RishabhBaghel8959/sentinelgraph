@@ -35,7 +35,9 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     application = FastAPI(
         title="SentinelGraph API",
-        description="Graph-informed transaction fraud risk scoring with JWT authentication and RBAC.",
+        description=(
+            "Graph-informed transaction fraud risk scoring with JWT authentication and RBAC."
+        ),
         version=__version__,
         lifespan=lifespan,
     )
