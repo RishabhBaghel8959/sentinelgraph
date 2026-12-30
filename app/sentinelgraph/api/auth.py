@@ -1,10 +1,7 @@
 from datetime import datetime, timezone
-from typing import Literal
 
-import jwt
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import EmailStr
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -28,7 +25,6 @@ from sentinelgraph.core.security import (
 from sentinelgraph.models.user import User
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
-ADMIN_ONLY = Depends(require_roles("admin"))
 
 
 def _public_user(user: User) -> UserPublic:
@@ -36,8 +32,17 @@ def _public_user(user: User) -> UserPublic:
 
 
 @router.post("/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
-def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> UserPublic:
-    """Create a new viewer account. Public registration never accepts a role."""
+def register(
+    payload: RegisterRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> UserPublic:
+    """Create a viewer account. Public registration never accepts a role."""
+    try:
+        get_jwt_secret(request.app.state.settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     email = str(payload.email).strip().lower()
     user = User(
         email=email,
@@ -62,7 +67,6 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> UserPub
 @router.post("/login", response_model=AuthTokenResponse)
 def login(
     request: Request,
-    response: Response,
     form: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ) -> AuthTokenResponse:
@@ -99,12 +103,18 @@ def get_me(user: User = Depends(get_current_user)) -> UserPublic:
     return _public_user(user)
 
 
-@router.get("/users", response_model=list[UserPublic], dependencies=[ADMIN_ONLY])
+@router.get(
+    "/users",
+    response_model=list[UserPublic],
+    dependencies=[Depends(require_roles("admin"))],
+)
 def list_users(
     skip: int = 0,
     limit: int = 100,
     db: Session = Depends(get_db),
 ) -> list[UserPublic]:
+    if skip < 0:
+        raise HTTPException(status_code=422, detail="skip must be zero or greater")
     limit = min(max(limit, 1), 200)
     users = db.scalars(select(User).order_by(User.created_at.desc()).offset(skip).limit(limit))
     return [_public_user(user) for user in users]
@@ -113,7 +123,7 @@ def list_users(
 @router.patch(
     "/users/{user_id}/role",
     response_model=UserPublic,
-    dependencies=[ADMIN_ONLY],
+    dependencies=[Depends(require_roles("admin"))],
 )
 def update_user_role(
     user_id: int,
@@ -126,13 +136,15 @@ def update_user_role(
 
     if user.role == "admin" and payload.role != "admin" and user.is_active:
         active_admins = db.scalar(
-            select(func.count()).select_from(User).where(
-                User.role == "admin",
-                User.is_active.is_(True),
-            )
+            select(func.count())
+            .select_from(User)
+            .where(User.role == "admin", User.is_active.is_(True))
         ) or 0
         if active_admins <= 1:
-            raise HTTPException(status_code=409, detail="Cannot demote the last active administrator")
+            raise HTTPException(
+                status_code=409,
+                detail="Cannot demote the last active administrator",
+            )
 
     user.role = payload.role
     db.commit()
@@ -140,16 +152,11 @@ def update_user_role(
     return _public_user(user)
 
 
-@router.patch(
-    "/users/{user_id}/active",
-    response_model=UserPublic,
-    dependencies=[ADMIN_ONLY],
-)
+@router.patch("/users/{user_id}/active", response_model=UserPublic)
 def update_user_active(
     user_id: int,
     payload: ActiveUpdateRequest,
-    request: Request,
-    current_admin: User = Depends(get_current_user),
+    current_admin: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ) -> UserPublic:
     user = db.get(User, user_id)
@@ -160,13 +167,15 @@ def update_user_active(
 
     if user.role == "admin" and user.is_active and not payload.is_active:
         active_admins = db.scalar(
-            select(func.count()).select_from(User).where(
-                User.role == "admin",
-                User.is_active.is_(True),
-            )
+            select(func.count())
+            .select_from(User)
+            .where(User.role == "admin", User.is_active.is_(True))
         ) or 0
         if active_admins <= 1:
-            raise HTTPException(status_code=409, detail="Cannot deactivate the last active administrator")
+            raise HTTPException(
+                status_code=409,
+                detail="Cannot deactivate the last active administrator",
+            )
 
     user.is_active = payload.is_active
     db.commit()
