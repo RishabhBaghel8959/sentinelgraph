@@ -1,0 +1,174 @@
+from datetime import datetime, timezone
+from typing import Literal
+
+import jwt
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.security import OAuth2PasswordRequestForm
+from pydantic import EmailStr
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from sentinelgraph.api.auth_dependencies import get_current_user, require_roles
+from sentinelgraph.api.schemas import (
+    ActiveUpdateRequest,
+    AuthTokenResponse,
+    RegisterRequest,
+    RoleUpdateRequest,
+    UserPublic,
+)
+from sentinelgraph.core.database import get_db
+from sentinelgraph.core.security import (
+    DUMMY_PASSWORD_HASH,
+    create_access_token,
+    get_jwt_secret,
+    hash_password,
+    verify_password,
+)
+from sentinelgraph.models.user import User
+
+router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
+ADMIN_ONLY = Depends(require_roles("admin"))
+
+
+def _public_user(user: User) -> UserPublic:
+    return UserPublic.model_validate(user)
+
+
+@router.post("/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
+def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> UserPublic:
+    """Create a new viewer account. Public registration never accepts a role."""
+    email = str(payload.email).strip().lower()
+    user = User(
+        email=email,
+        full_name=payload.full_name.strip(),
+        password_hash=hash_password(payload.password),
+        role="viewer",
+        is_active=True,
+    )
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists",
+        ) from exc
+    db.refresh(user)
+    return _public_user(user)
+
+
+@router.post("/login", response_model=AuthTokenResponse)
+def login(
+    request: Request,
+    response: Response,
+    form: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+) -> AuthTokenResponse:
+    """Exchange email/password credentials for a short-lived JWT access token."""
+    try:
+        get_jwt_secret(request.app.state.settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    email = form.username.strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+    stored_hash = user.password_hash if user else DUMMY_PASSWORD_HASH
+    password_valid = verify_password(form.password, stored_hash)
+    if user is None or not password_valid or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    user.last_login_at = datetime.now(timezone.utc)
+    db.commit()
+    token, expires_in = create_access_token(user.id, request.app.state.settings)
+    return AuthTokenResponse(
+        access_token=token,
+        token_type="bearer",
+        expires_in=expires_in,
+        user=_public_user(user),
+    )
+
+
+@router.get("/me", response_model=UserPublic)
+def get_me(user: User = Depends(get_current_user)) -> UserPublic:
+    return _public_user(user)
+
+
+@router.get("/users", response_model=list[UserPublic], dependencies=[ADMIN_ONLY])
+def list_users(
+    skip: int = 0,
+    limit: int = 100,
+    db: Session = Depends(get_db),
+) -> list[UserPublic]:
+    limit = min(max(limit, 1), 200)
+    users = db.scalars(select(User).order_by(User.created_at.desc()).offset(skip).limit(limit))
+    return [_public_user(user) for user in users]
+
+
+@router.patch(
+    "/users/{user_id}/role",
+    response_model=UserPublic,
+    dependencies=[ADMIN_ONLY],
+)
+def update_user_role(
+    user_id: int,
+    payload: RoleUpdateRequest,
+    db: Session = Depends(get_db),
+) -> UserPublic:
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if user.role == "admin" and payload.role != "admin" and user.is_active:
+        active_admins = db.scalar(
+            select(func.count()).select_from(User).where(
+                User.role == "admin",
+                User.is_active.is_(True),
+            )
+        ) or 0
+        if active_admins <= 1:
+            raise HTTPException(status_code=409, detail="Cannot demote the last active administrator")
+
+    user.role = payload.role
+    db.commit()
+    db.refresh(user)
+    return _public_user(user)
+
+
+@router.patch(
+    "/users/{user_id}/active",
+    response_model=UserPublic,
+    dependencies=[ADMIN_ONLY],
+)
+def update_user_active(
+    user_id: int,
+    payload: ActiveUpdateRequest,
+    request: Request,
+    current_admin: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserPublic:
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.id == current_admin.id and not payload.is_active:
+        raise HTTPException(status_code=409, detail="Administrators cannot deactivate their own account")
+
+    if user.role == "admin" and user.is_active and not payload.is_active:
+        active_admins = db.scalar(
+            select(func.count()).select_from(User).where(
+                User.role == "admin",
+                User.is_active.is_(True),
+            )
+        ) or 0
+        if active_admins <= 1:
+            raise HTTPException(status_code=409, detail="Cannot deactivate the last active administrator")
+
+    user.is_active = payload.is_active
+    db.commit()
+    db.refresh(user)
+    return _public_user(user)
