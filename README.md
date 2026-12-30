@@ -63,12 +63,14 @@ python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
 python -m pip install -e ".[dev]"
 cp .env.example .env
+# Generate a secret, then paste it into .env as SENTINELGRAPH_JWT_SECRET_KEY
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 python scripts/generate_synthetic_data.py --rows 1200
 sentinelgraph train --input data/sample_transactions.csv --output artifacts/model.joblib
 uvicorn sentinelgraph.api.main:app --host 0.0.0.0 --port 8000
 ```
 
-Explore OpenAPI at `http://localhost:8000/docs`. Health endpoints: `/health/live` and `/health/ready`. Model metadata: `/api/v1/model`.
+OpenAPI: `http://localhost:8000/docs`. Health endpoints: `/health/live` and `/health/ready`. Create the first admin in a second terminal with `sentinelgraph create-admin --email admin@example.com --name "SentinelGraph Admin"`, then sign in to the dashboard. Model metadata: `/api/v1/model`.
 
 Without a trained model artifact, scoring returns HTTP 503 explicitly; it never fabricates a score. Set `SENTINELGRAPH_MODEL_PATH` to the trained online artifact. Configure `SENTINELGRAPH_JWT_SECRET_KEY` and `SENTINELGRAPH_DATABASE_URL` to enable account authentication and SQL storage. See [authentication and RBAC](docs/AUTHENTICATION_AND_RBAC.md) for setup.
 
