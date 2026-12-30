@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from secrets import token_urlsafe
 from typing import Any
 
 import jwt
@@ -7,7 +8,7 @@ from pwdlib import PasswordHash
 from sentinelgraph.core.config import Settings
 
 _password_hash = PasswordHash.recommended()
-DUMMY_PASSWORD_HASH = _password_hash.hash("sentinelgraph-dummy-password-never-use")
+DUMMY_PASSWORD_HASH = _password_hash.hash(token_urlsafe(48))
 
 
 def hash_password(password: str) -> str:
