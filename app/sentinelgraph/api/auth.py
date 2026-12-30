@@ -131,7 +131,10 @@ def update_user_role(
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
     if user.id == current_admin.id and payload.role != "admin":
-        raise HTTPException(status_code=409, detail="Administrators cannot demote their own account")
+        raise HTTPException(
+            status_code=409,
+            detail="Administrators cannot demote their own account",
+        )
 
     if user.role == "admin" and payload.role != "admin" and user.is_active:
         active_admins = db.scalar(
