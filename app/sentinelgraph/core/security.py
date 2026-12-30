@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from secrets import token_urlsafe
 from typing import Any
 
@@ -33,7 +33,7 @@ def get_jwt_secret(settings: Settings) -> str:
 
 def create_access_token(user_id: int, settings: Settings) -> tuple[str, int]:
     expires_in = settings.jwt_access_token_minutes * 60
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload: dict[str, Any] = {
         "sub": str(user_id),
         "iss": settings.jwt_issuer,
