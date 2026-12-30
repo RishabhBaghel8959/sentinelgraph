@@ -18,6 +18,12 @@ artifacts/*
 !artifacts/.gitkeep
 data/raw/
 data/processed/
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+*.db
+*.sqlite
+*.sqlite3
 *.joblib
 *.pkl
 .DS_Store
