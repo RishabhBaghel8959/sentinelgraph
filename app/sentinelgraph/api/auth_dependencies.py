@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
@@ -35,7 +37,7 @@ def get_current_user(
     return user
 
 
-def require_roles(*allowed_roles: str):
+def require_roles(*allowed_roles: str) -> Callable[..., User]:
     def role_dependency(user: User = Depends(get_current_user)) -> User:
         if user.role not in allowed_roles:
             raise HTTPException(
