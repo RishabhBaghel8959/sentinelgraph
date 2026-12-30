@@ -1,6 +1,5 @@
 import pandas as pd
 import pytest
-
 import sentinelgraph.api.main as main_module
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
