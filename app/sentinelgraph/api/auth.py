@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -87,12 +87,12 @@ def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    user.last_login_at = datetime.now(timezone.utc)
+    user.last_login_at = datetime.now(UTC)
     db.commit()
     token, expires_in = create_access_token(user.id, request.app.state.settings)
     return AuthTokenResponse(
         access_token=token,
-        token_type="bearer",
+        token_type="bearer",  # nosec B106 - OAuth2 protocol metadata, not a password.
         expires_in=expires_in,
         user=_public_user(user),
     )
@@ -162,7 +162,10 @@ def update_user_active(
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
     if user.id == current_admin.id and not payload.is_active:
-        raise HTTPException(status_code=409, detail="Administrators cannot deactivate their own account")
+        raise HTTPException(
+            status_code=409,
+            detail="Administrators cannot deactivate their own account",
+        )
 
     if user.role == "admin" and user.is_active and not payload.is_active:
         active_admins = db.scalar(
