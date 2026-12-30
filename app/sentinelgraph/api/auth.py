@@ -120,11 +120,7 @@ def list_users(
     return [_public_user(user) for user in users]
 
 
-@router.patch(
-    "/users/{user_id}/role",
-    response_model=UserPublic,
-    dependencies=[Depends(require_roles("admin"))],
-)
+@router.patch("/users/{user_id}/role", response_model=UserPublic)
 def update_user_role(
     user_id: int,
     payload: RoleUpdateRequest,
