@@ -1,5 +1,5 @@
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
 from fastapi import HTTPException, Request, status
 from sqlalchemy import create_engine
