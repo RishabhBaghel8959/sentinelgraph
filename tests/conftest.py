@@ -1,5 +1,11 @@
 import pandas as pd
 import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+
+import sentinelgraph.api.main as main_module
+from sentinelgraph.core.config import Settings
+from sentinelgraph.models.predictor import Predictor
 
 
 @pytest.fixture
@@ -17,3 +23,23 @@ def transaction_frame():
             }
         )
     return pd.DataFrame(rows)
+
+
+@pytest.fixture
+def api_client(monkeypatch, tmp_path):
+    missing_artifact = tmp_path / "missing-model.joblib"
+    monkeypatch.setattr(
+        main_module,
+        "Predictor",
+        lambda *_args, **_kwargs: Predictor(str(missing_artifact)),
+    )
+    settings = Settings(
+        _env_file=None,
+        database_url=f"sqlite:///{tmp_path / 'sentinelgraph_test.db'}",
+        jwt_secret_key=SecretStr("test-only-secret-that-is-longer-than-32-characters"),
+        jwt_access_token_minutes=30,
+        max_batch_size=1,
+    )
+    application = main_module.create_app(settings)
+    with TestClient(application) as client:
+        yield client
