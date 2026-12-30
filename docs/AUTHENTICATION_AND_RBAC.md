@@ -36,7 +36,7 @@ SQLAlchemy stores users in the `users` table:
 - `is_active`: account status
 - `created_at`, `updated_at`, `last_login_at`: timestamps
 
-The default local database is `sqlite:///./data/sentinelgraph.db`. The file is excluded from Git and its mode is restricted to owner read/write where the platform supports POSIX permissions. Set `SENTINELGRAPH_DATABASE_URL` to a managed SQL database URL for a multi-instance deployment. SQLite is intended for local/single-instance use.
+The default local database is `sqlite:///./data/sentinelgraph.db`. The file is excluded from Git and its mode is restricted to owner read/write where the platform supports POSIX permissions. Set `SENTINELGRAPH_DATABASE_URL` to a managed SQL database URL for a multi-instance deployment, for example `postgresql+psycopg://user:password@db-host:5432/sentinelgraph`. The PostgreSQL Psycopg driver is included. SQLite is intended for local/single-instance use.
 
 The initial implementation creates the schema on startup. Before applying future schema changes to a production database, introduce and run versioned migrations (for example, Alembic); do not rely on `create_all` as a migration system.
 
@@ -63,7 +63,7 @@ The initial implementation creates the schema on startup. Before applying future
    sentinelgraph create-admin --email admin@example.com --name "SentinelGraph Admin"
    ```
 
-4. Sign in through the dashboard or API. Registering through the public endpoint creates a viewer account; an administrator must promote it to analyst if transaction scoring is required.
+4. Sign in through the dashboard or API. Registering through the public endpoint creates a viewer account; an administrator must promote it to analyst if transaction scoring is required. For the Docker Compose setup, bootstrap the administrator against the persisted database with `docker compose run --rm api sentinelgraph create-admin --email admin@example.com --name "SentinelGraph Admin"`.
 
 ## Authentication API
 
