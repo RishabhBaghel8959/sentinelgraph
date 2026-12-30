@@ -83,7 +83,7 @@ def test_viewer_cannot_score_transactions(api_client):
 
 
 def test_invalid_transaction_payload_is_rejected_after_authentication(api_client):
-    _, token = register_and_login(api_client)
+    _, token = create_admin(api_client)
     response = api_client.post(
         "/api/v1/score",
         json={
