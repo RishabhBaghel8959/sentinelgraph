@@ -1,9 +1,9 @@
 import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
-from pydantic import SecretStr
 
 import sentinelgraph.api.main as main_module
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sentinelgraph.core.config import Settings
 from sentinelgraph.models.predictor import Predictor
 
