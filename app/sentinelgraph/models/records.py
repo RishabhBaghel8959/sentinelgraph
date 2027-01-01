@@ -64,7 +64,7 @@ class RiskAssessment(Base):
     decision: Mapped[str] = mapped_column(String(64), nullable=False)
     drift_alert: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     drift_status: Mapped[str] = mapped_column(String(32), nullable=False)
-    drifted_features: Mapped[list[dict[str, object]]] = mapped_column(JSON, nullable=False, default=list)
+    drifted_features: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     drift_sample_count: Mapped[int] = mapped_column(Integer, nullable=False)
     drift_max_psi: Mapped[float | None] = mapped_column(Float, nullable=True)
     review_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
