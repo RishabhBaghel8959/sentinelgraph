@@ -889,7 +889,7 @@ function App() {
 
             <section className="panel distribution-panel">
               <div className="panel-header compact-header">
-                <div><div className="panel-kicker">CURRENT SESSION</div><h2>Risk distribution</h2></div>
+                <div><div className="panel-kicker">PERSISTENT RECORDS</div><h2>Risk distribution</h2></div>
                 <span className="small-muted">{scoredCount} scored</span>
               </div>
               {scoredCount ? (
@@ -904,7 +904,7 @@ function App() {
               ) : (
                 <EmptyState icon={BarChart3} title="No session data yet" text="Your scored transactions will appear here." />
               )}
-              <div className="distribution-foot"><span>Trend</span><span>Latest risk scores</span></div>
+              <div className="distribution-foot"><span>Trend</span><span>Latest stored risk scores</span></div>
               {scoreBars.length > 1 ? (
                 <svg className="trend-chart" viewBox="0 0 480 132" role="img" aria-label="Recent transaction risk scores">
                   <defs><linearGradient id="trendFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#4f86f7" stopOpacity=".22" /><stop offset="100%" stopColor="#4f86f7" stopOpacity="0" /></linearGradient></defs>
