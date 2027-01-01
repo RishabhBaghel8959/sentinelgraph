@@ -18,7 +18,12 @@ class StubPredictor:
                 "risk_score": 0.91,
                 "risk_band": "high",
                 "threshold": 0.5,
-                "signals": [{"name": "transaction_amount", "value": float(row["amount"])}],
+                "signals": [
+                    {
+                        "name": "transaction_amount",
+                        "value": float(row["amount"]),
+                    }
+                ],
                 "decision": "manual_review_monitor_warming_up",
                 "drift_alert": None,
                 "drift_status": "warming_up",
@@ -145,7 +150,12 @@ def test_transaction_history_filters_and_pagination(api_client):
 
     batch = api_client.post(
         "/api/v1/score/batch",
-        json={"transactions": [score_payload("filter-tx-001"), score_payload("filter-tx-002", 1)]},
+        json={
+            "transactions": [
+                score_payload("filter-tx-001"),
+                score_payload("filter-tx-002", 1),
+            ]
+        },
         headers=headers,
     )
     assert batch.status_code == 200
