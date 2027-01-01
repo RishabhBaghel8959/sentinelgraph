@@ -60,11 +60,11 @@ class RiskAssessment(Base):
     risk_score: Mapped[float] = mapped_column(Float, nullable=False)
     risk_band: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
     threshold: Mapped[float] = mapped_column(Float, nullable=False)
-    signals: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    signals: Mapped[list[dict[str, object]]] = mapped_column(JSON, nullable=False, default=list)
     decision: Mapped[str] = mapped_column(String(64), nullable=False)
     drift_alert: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     drift_status: Mapped[str] = mapped_column(String(32), nullable=False)
-    drifted_features: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    drifted_features: Mapped[list[dict[str, object]]] = mapped_column(JSON, nullable=False, default=list)
     drift_sample_count: Mapped[int] = mapped_column(Integer, nullable=False)
     drift_max_psi: Mapped[float | None] = mapped_column(Float, nullable=True)
     review_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -88,7 +88,7 @@ class AuditEvent(Base):
     action: Mapped[str] = mapped_column(String(64), nullable=False)
     resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
     resource_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    details: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )
