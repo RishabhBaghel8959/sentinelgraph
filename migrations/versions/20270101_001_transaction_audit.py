@@ -6,7 +6,6 @@ on both upgraded local installations and fresh databases.
 """
 
 from alembic import op
-
 from sentinelgraph.models import records as record_models
 from sentinelgraph.models.user import Base
 
