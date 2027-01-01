@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 import pandas as pd
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -22,9 +22,9 @@ from sentinelgraph.api.schemas import (
 )
 from sentinelgraph.core.audit import record_audit_event
 from sentinelgraph.core.database import get_db
+from sentinelgraph.models.predictor import ModelNotAvailableError, OutOfOrderEventError
 from sentinelgraph.models.records import AuditEvent, RiskAssessment, TransactionRecord
 from sentinelgraph.models.user import User
-from sentinelgraph.models.predictor import ModelNotAvailableError, OutOfOrderEventError
 
 router = APIRouter(prefix="/api/v1", tags=["risk scoring"])
 
