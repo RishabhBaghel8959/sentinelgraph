@@ -447,7 +447,8 @@ function App() {
       setHistorySummary(null);
       setHistoryTotal(0);
     }
-  }, [currentUser?.role, loadHistory]);
+    // History filters are applied explicitly with the Apply filters button.
+  }, [currentUser?.role]);
 
   useEffect(() => {
     if (currentUser?.role === "admin") loadAuditEvents();
@@ -536,7 +537,7 @@ function App() {
     };
 
     try {
-      const result = await apiRequest("/api/v1/score", {
+      await apiRequest("/api/v1/score", {
         method: "POST",
         body: JSON.stringify(payload),
       });
