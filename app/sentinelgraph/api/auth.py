@@ -14,6 +14,7 @@ from sentinelgraph.api.schemas import (
     RoleUpdateRequest,
     UserPublic,
 )
+from sentinelgraph.core.audit import record_audit_event
 from sentinelgraph.core.database import get_db
 from sentinelgraph.core.security import (
     DUMMY_PASSWORD_HASH,
@@ -53,6 +54,14 @@ def register(
     )
     db.add(user)
     try:
+        db.flush()
+        record_audit_event(
+            db,
+            actor_user_id=user.id,
+            action="user.registered",
+            resource_type="user",
+            resource_id=user.id,
+        )
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -88,6 +97,13 @@ def login(
         )
 
     user.last_login_at = datetime.now(UTC)
+    record_audit_event(
+        db,
+        actor_user_id=user.id,
+        action="auth.login_succeeded",
+        resource_type="user",
+        resource_id=user.id,
+    )
     db.commit()
     token, expires_in = create_access_token(user.id, request.app.state.settings)
     return AuthTokenResponse(
@@ -148,7 +164,16 @@ def update_user_role(
                 detail="Cannot demote the last active administrator",
             )
 
+    previous_role = user.role
     user.role = payload.role
+    record_audit_event(
+        db,
+        actor_user_id=current_admin.id,
+        action="user.role_changed",
+        resource_type="user",
+        resource_id=user.id,
+        details={"previous_role": previous_role, "new_role": payload.role},
+    )
     db.commit()
     db.refresh(user)
     return _public_user(user)
@@ -182,7 +207,16 @@ def update_user_active(
                 detail="Cannot deactivate the last active administrator",
             )
 
+    previous_active = user.is_active
     user.is_active = payload.is_active
+    record_audit_event(
+        db,
+        actor_user_id=current_admin.id,
+        action="user.activation_changed",
+        resource_type="user",
+        resource_id=user.id,
+        details={"previous_is_active": previous_active, "new_is_active": payload.is_active},
+    )
     db.commit()
     db.refresh(user)
     return _public_user(user)
