@@ -7,8 +7,8 @@ on both upgraded local installations and fresh databases.
 
 from alembic import op
 
-from sentinelgraph.models.user import Base
 from sentinelgraph.models import records as record_models
+from sentinelgraph.models.user import Base
 
 revision = "20270101_001"
 down_revision = None
