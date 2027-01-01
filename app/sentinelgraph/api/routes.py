@@ -256,6 +256,14 @@ def list_transactions(
     limit = min(max(limit, 1), 200)
     if risk_band is not None and risk_band not in {"low", "medium", "high"}:
         raise HTTPException(status_code=422, detail="risk_band must be low, medium, or high")
+    for date_filter in (from_date, to_date):
+        if date_filter is not None and (
+            date_filter.tzinfo is None or date_filter.utcoffset() is None
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Date filters must include a timezone offset",
+            )
     if from_date and to_date and from_date > to_date:
         raise HTTPException(status_code=422, detail="from_date must be before to_date")
 
