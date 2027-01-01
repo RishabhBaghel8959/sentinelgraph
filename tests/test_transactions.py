@@ -1,5 +1,4 @@
 from fastapi.testclient import TestClient
-
 from sentinelgraph.core.security import hash_password
 from sentinelgraph.models.user import User
 
