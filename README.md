@@ -15,7 +15,9 @@
 - Stores user accounts in SQL with Argon2 password hashes and short-lived JWT access tokens.
 - Enforces viewer, analyst, and admin roles server-side for model access, transaction scoring, and user management.
 - Returns risk scores, review bands, and observable feature signals.
-- Includes a React operator dashboard for transaction scoring, model metrics, recent session activity, and PSI drift monitoring.
+- Persists transaction inputs, risk assessments, and structured audit events in SQL.
+- Provides paginated transaction history, transaction detail, persistent summary, and admin-only audit APIs.
+- Includes a React operator dashboard for transaction scoring, persistent history, audit review, model metrics, and PSI drift monitoring.
 - Includes containerized development and CI/CD definitions for GitHub and GitLab.
 
 ## Architecture
@@ -48,7 +50,7 @@ app/sentinelgraph/
   cli.py        Training CLI
 tests/          Unit, model, and API tests
 scripts/        Synthetic data generator
-docs/           Architecture, data, security, operations, drift monitoring
+docs/           Architecture, data, security, operations, drift monitoring, transaction history
 .github/        GitHub Actions and Dependabot
 .gitlab-ci.yml  GitLab CI/CD with security templates
 Dockerfile      Non-root API image
@@ -87,7 +89,11 @@ npm run dev
 
 Open `http://localhost:3000`. The Vite development server proxies `/api` and `/health` to `http://127.0.0.1:8000` by default. Set `SENTINELGRAPH_API_URL` in `frontend/.env` to use another backend. Sign in with a registered account; dashboard permissions follow the user's server-verified role.
 
-The dashboard shows model holdout metrics from the API and keeps recent scoring activity in the current browser session only; the backend does not yet provide a persistent transaction-history endpoint. See [frontend setup and data boundaries](frontend/README.md).
+The dashboard reads scored transactions and summary counts from SQL-backed API endpoints. Recent history survives browser refreshes; admins can also inspect structured audit events. See [frontend setup and data boundaries](frontend/README.md).
+
+## Transaction history and audit trail
+
+Scored transactions, model assessments, and structured user/system actions are stored in SQL. Analysts and admins can browse transaction history; only admins can inspect audit events. Run `alembic upgrade head` after updating to apply the versioned schema. See [transaction history and audit documentation](docs/TRANSACTION_HISTORY_AND_AUDIT.md).
 
 ## Authentication and RBAC
 
@@ -119,7 +125,7 @@ The `.gitlab-ci.yml` pipeline includes validation, container packaging, tests/co
 GitHub Actions mirrors lint, type checks, tests, dependency/static security checks, and container build validation.
 
 ## Production boundary
-The graph state and drift window currently live in process memory. This is suitable for local demonstration and single-process experimentation, not horizontally scalable or durable operation. Both reset when the API process restarts, and each worker maintains independent state. Before production traffic, externalize point-in-time graph and monitoring state, add authentication/authorization, rate limiting, managed secrets, durable audit logging, telemetry, load testing, model governance, and independent privacy/security review. PSI is a screening alert, not proof of model accuracy or a mechanism that repairs concept drift. See [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md), [operations](docs/OPERATIONS.md), [drift monitoring](docs/DRIFT_MONITORING.md), and [GitLab CI setup](docs/GITLAB_CI.md).
+The graph state and drift window currently live in process memory. This is suitable for local demonstration and single-process experimentation, not horizontally scalable or durable operation. Both reset when the API process restarts, and each worker maintains independent state. Before production traffic, externalize point-in-time graph and monitoring state, add authentication/authorization, rate limiting, managed secrets, database retention/backups, telemetry, load testing, model governance, and independent privacy/security review. PSI is a screening alert, not proof of model accuracy or a mechanism that repairs concept drift. See [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md), [operations](docs/OPERATIONS.md), [drift monitoring](docs/DRIFT_MONITORING.md), and [GitLab CI setup](docs/GITLAB_CI.md).
 
 ## License
 MIT — see [LICENSE](LICENSE).
