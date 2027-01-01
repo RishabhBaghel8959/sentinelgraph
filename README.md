@@ -65,6 +65,7 @@ python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
 python -m pip install -e ".[dev]"
 cp .env.example .env
+alembic upgrade head
 # Generate a secret, then paste it into .env as SENTINELGRAPH_JWT_SECRET_KEY
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 python scripts/generate_synthetic_data.py --rows 1200
