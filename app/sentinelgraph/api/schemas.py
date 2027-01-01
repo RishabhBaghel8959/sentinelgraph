@@ -136,6 +136,8 @@ class TransactionSummaryResponse(BaseModel):
 
 
 class AuditEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     actor_user_id: int | None
     action: str
