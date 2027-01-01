@@ -37,7 +37,7 @@ def api_client(monkeypatch, tmp_path):
         database_url=f"sqlite:///{tmp_path / 'sentinelgraph_test.db'}",
         jwt_secret_key=SecretStr("test-only-secret-that-is-longer-than-32-characters"),
         jwt_access_token_minutes=30,
-        max_batch_size=1,
+        max_batch_size=10,
     )
     application = main_module.create_app(settings)
     with TestClient(application) as client:
