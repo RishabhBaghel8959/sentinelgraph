@@ -44,3 +44,15 @@ Timestamps must include a timezone offset. Events must be newer than the model t
 
 ### Response semantics
 `risk_score` is the model's raw positive-class score, not a calibrated probability. `risk_band` and `decision` are threshold-based triage hints. The response's `signals` are observable feature values, not a complete causal explanation.
+
+
+## Persistent transaction and audit endpoints
+
+Transaction history is stored in SQL after a successful scoring request. Transaction IDs are unique; a repeated ID returns HTTP 409 and does not overwrite the original record.
+
+- `GET /api/v1/transactions/summary` — analyst/admin; persistent total, risk-band, review, and drift-alert counts.
+- `GET /api/v1/transactions` — analyst/admin; paginated history. Optional filters: `transaction_id`, `risk_band`, `decision`, `from_date`, `to_date`, `skip`, and `limit`. Date filters must include a timezone offset.
+- `GET /api/v1/transactions/{transaction_id}` — analyst/admin; stored transaction and assessment details, including the model signals.
+- `GET /api/v1/audit-events` — admin only; paginated structured account and transaction actions. Optional filters: `action`, `actor_user_id`, `skip`, and `limit`.
+
+Successful score writes, risk assessments, and `transaction.scored` audit events are committed together. Registration, successful login, role updates, and account activation changes also create audit events. Audit payloads intentionally omit passwords, bearer tokens, and request headers.
