@@ -5,9 +5,11 @@ import {
   ArrowDownRight,
   BarChart3,
   CheckCircle2,
+  ClipboardList,
   CircleHelp,
   Clock3,
   ExternalLink,
+  FileText,
   Fingerprint,
   Gauge,
   LayoutDashboard,
@@ -34,6 +36,7 @@ const NAV_ITEMS = [
   { id: "score", label: "Score a transaction", icon: ScanIcon },
   { id: "drift", label: "Drift monitor", icon: Activity },
   { id: "activity", label: "Transaction history", icon: BarChart3 },
+  { id: "cases", label: "Investigation cases", icon: ClipboardList },
 ];
 
 function ScanIcon(props) {
@@ -219,6 +222,17 @@ function App() {
   const [auditError, setAuditError] = useState("");
   const [selectedDetail, setSelectedDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [caseItems, setCaseItems] = useState([]);
+  const [caseTotal, setCaseTotal] = useState(0);
+  const [caseSummary, setCaseSummary] = useState(null);
+  const [caseLoading, setCaseLoading] = useState(false);
+  const [caseError, setCaseError] = useState("");
+  const [caseStatusFilter, setCaseStatusFilter] = useState("");
+  const [casePriorityFilter, setCasePriorityFilter] = useState("");
+  const [selectedCase, setSelectedCase] = useState(null);
+  const [caseActionBusy, setCaseActionBusy] = useState(false);
+  const [caseNoteText, setCaseNoteText] = useState("");
+  const [caseNoteType, setCaseNoteType] = useState("comment");
   const [form, setForm] = useState({
     transaction_id: "demo-tx-001",
     sender_id: "customer-1042",
@@ -246,6 +260,8 @@ function App() {
         setCurrentUser(null);
         setUsers([]);
         setTransactions([]);
+        setCaseItems([]);
+        setSelectedCase(null);
       }
       const detail = typeof body.detail === "string" ? body.detail : `Request failed (${response.status})`;
       throw new Error(detail);
@@ -355,6 +371,128 @@ function App() {
     }
   };
 
+  const loadCases = useCallback(async () => {
+    if (!["admin", "analyst"].includes(currentUser?.role || "")) {
+      setCaseItems([]);
+      setCaseSummary(null);
+      setCaseTotal(0);
+      setSelectedCase(null);
+      return;
+    }
+    setCaseLoading(true);
+    setCaseError("");
+    try {
+      const params = new URLSearchParams({ skip: "0", limit: "100" });
+      if (caseStatusFilter) params.set("status", caseStatusFilter);
+      if (casePriorityFilter) params.set("priority", casePriorityFilter);
+      const [list, summary] = await Promise.all([
+        apiRequest(`/api/v1/cases?${params.toString()}`),
+        apiRequest("/api/v1/cases/summary"),
+      ]);
+      setCaseItems(list.items);
+      setCaseTotal(list.total);
+      setCaseSummary(summary);
+    } catch (error) {
+      setCaseError(error.message || "Could not load investigation cases");
+    } finally {
+      setCaseLoading(false);
+    }
+  }, [apiRequest, casePriorityFilter, caseStatusFilter, currentUser?.role]);
+
+  const openCase = async (caseId) => {
+    setCaseError("");
+    try {
+      const result = await apiRequest(`/api/v1/cases/${caseId}`);
+      setSelectedCase(result);
+    } catch (error) {
+      setCaseError(error.message || "Could not load case details");
+    }
+  };
+
+  const createCaseFromTransaction = async (transactionId) => {
+    setCaseError("");
+    setCaseActionBusy(true);
+    try {
+      const result = await apiRequest("/api/v1/cases", {
+        method: "POST",
+        body: JSON.stringify({
+          transaction_id: transactionId,
+          title: `Review transaction ${transactionId}`,
+        }),
+      });
+      setSelectedCase(result);
+      await loadCases();
+      setNotice(`Investigation case ${result.case.case_number} created.`);
+      jumpTo("cases");
+    } catch (error) {
+      setCaseError(error.message || "Could not create investigation case");
+    } finally {
+      setCaseActionBusy(false);
+    }
+  };
+
+  const updateCaseAssignment = async (caseId, assignedToUserId) => {
+    setCaseActionBusy(true);
+    setCaseError("");
+    try {
+      await apiRequest(`/api/v1/cases/${caseId}/assignment`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          assigned_to_user_id: assignedToUserId === "" ? null : Number(assignedToUserId),
+        }),
+      });
+      await Promise.all([loadCases(), openCase(caseId)]);
+      setNotice("Case assignment updated.");
+    } catch (error) {
+      setCaseError(error.message || "Case assignment failed");
+    } finally {
+      setCaseActionBusy(false);
+    }
+  };
+
+  const updateCaseStatus = async (caseId, status, resolutionOutcome = null) => {
+    setCaseActionBusy(true);
+    setCaseError("");
+    try {
+      await apiRequest(`/api/v1/cases/${caseId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status,
+          resolution_outcome: resolutionOutcome,
+        }),
+      });
+      await Promise.all([loadCases(), openCase(caseId)]);
+      setNotice(status === "resolved" ? "Investigation case resolved." : "Case workflow updated.");
+    } catch (error) {
+      setCaseError(error.message || "Case status update failed");
+    } finally {
+      setCaseActionBusy(false);
+    }
+  };
+
+  const addCaseNote = async (event) => {
+    event.preventDefault();
+    if (!selectedCase || !caseNoteText.trim()) return;
+    setCaseActionBusy(true);
+    setCaseError("");
+    try {
+      await apiRequest(`/api/v1/cases/${selectedCase.case.id}/notes`, {
+        method: "POST",
+        body: JSON.stringify({
+          note_type: caseNoteType,
+          content: caseNoteText.trim(),
+        }),
+      });
+      setCaseNoteText("");
+      await openCase(selectedCase.case.id);
+      setNotice("Investigation note added.");
+    } catch (error) {
+      setCaseError(error.message || "Could not add investigation note");
+    } finally {
+      setCaseActionBusy(false);
+    }
+  };
+
   const handleAuthSubmit = async (event) => {
     event.preventDefault();
     setAuthError("");
@@ -410,6 +548,8 @@ function App() {
     setCurrentUser(null);
     setUsers([]);
     setTransactions([]);
+    setCaseItems([]);
+    setSelectedCase(null);
     setModel(null);
     setModelError("");
     setAuthError("");
@@ -418,7 +558,9 @@ function App() {
 
   const isAdmin = currentUser?.role === "admin";
   const canScore = currentUser?.role === "admin" || currentUser?.role === "analyst";
-  const visibleNavItems = NAV_ITEMS.filter((item) => item.id !== "score" || canScore);
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => (item.id !== "score" && item.id !== "cases") || canScore
+  );
 
   const loadUsers = useCallback(async () => {
     if (currentUser?.role !== "admin") {
@@ -454,6 +596,11 @@ function App() {
     if (currentUser?.role === "admin") loadAuditEvents();
     else setAuditEvents([]);
   }, [currentUser?.role, loadAuditEvents]);
+
+  useEffect(() => {
+    if (currentUser?.role === "admin" || currentUser?.role === "analyst") loadCases();
+    else setCaseItems([]);
+  }, [currentUser?.role, loadCases]);
 
   const updateUserRole = async (userId, role) => {
     try {
@@ -960,7 +1107,7 @@ function App() {
             ) : transactions.length ? (
               <div className="table-scroll">
                 <table className="activity-table">
-                  <thead><tr><th>Transaction</th><th>Time</th><th>Sender → Receiver</th><th>Amount</th><th>Risk</th><th>Drift</th><th>Decision</th></tr></thead>
+                  <thead><tr><th>Transaction</th><th>Time</th><th>Sender → Receiver</th><th>Amount</th><th>Risk</th><th>Drift</th><th>Decision</th><th>Investigation</th></tr></thead>
                   <tbody>
                     {transactions.map((item) => (
                       <tr key={item.transaction_id}>
@@ -975,6 +1122,20 @@ function App() {
                         <td><strong className={`risk-text risk-text-${item.result.risk_band}`}>{(item.result.risk_score * 100).toFixed(1)}%</strong></td>
                         <td><Pill tone={statusTone(item.result.drift_status)}>{item.result.drift_status.replaceAll("_", " ")}</Pill></td>
                         <td><span className="decision-text">{decisionLabel(item.result.decision)}</span></td>
+                        <td>
+                          {caseItems.some((entry) => entry.transaction_id === item.transaction_id) ? (
+                            <Pill tone="neutral">Case exists</Pill>
+                          ) : (
+                            <button
+                              className="text-action"
+                              type="button"
+                              disabled={caseActionBusy}
+                              onClick={() => createCaseFromTransaction(item.transaction_id)}
+                            >
+                              Create case
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1011,6 +1172,181 @@ function App() {
             )}
             {detailLoading && <div className="small-muted">Loading transaction details…</div>}
           </section>
+
+          {canScore && (
+          <section className="panel cases-panel" id="cases">
+            <div className="panel-header compact-header">
+              <div>
+                <div className="panel-kicker">FRAUD OPERATIONS</div>
+                <h2>Investigation case queue</h2>
+                <p>Work assigned investigations, claim open cases, record findings and document outcomes.</p>
+              </div>
+              <div className="history-actions">
+                <span className="small-muted">{formatNumber(caseTotal)} cases</span>
+                <button className="icon-button" onClick={loadCases} disabled={caseLoading} title="Refresh cases" type="button">
+                  <RefreshCw size={15} className={caseLoading ? "spin" : ""} />
+                </button>
+              </div>
+            </div>
+
+            {caseSummary && (
+              <div className="case-summary-grid">
+                <div><span>Open</span><strong>{caseSummary.open_cases}</strong></div>
+                <div><span>In progress</span><strong>{caseSummary.in_progress_cases}</strong></div>
+                <div><span>Resolved</span><strong>{caseSummary.resolved_cases}</strong></div>
+                <div><span>High priority</span><strong>{caseSummary.high_priority}</strong></div>
+                <div><span>Unassigned</span><strong>{caseSummary.unassigned_cases}</strong></div>
+              </div>
+            )}
+
+            <div className="case-filters">
+              <select value={caseStatusFilter} onChange={(event) => setCaseStatusFilter(event.target.value)}>
+                <option value="">All statuses</option>
+                <option value="open">Open</option>
+                <option value="in_progress">In progress</option>
+                <option value="resolved">Resolved</option>
+              </select>
+              <select value={casePriorityFilter} onChange={(event) => setCasePriorityFilter(event.target.value)}>
+                <option value="">All priorities</option>
+                <option value="critical">Critical</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+              <button className="button-primary history-filter-button" onClick={loadCases} disabled={caseLoading} type="button">
+                <Search size={14} /> Apply filters
+              </button>
+            </div>
+            {caseError && <div className="inline-error"><AlertTriangle size={15} />{caseError}</div>}
+
+            {caseLoading ? (
+              <EmptyState icon={ClipboardList} title="Loading case queue" text="Fetching investigation records." />
+            ) : caseItems.length ? (
+              <div className="table-scroll">
+                <table className="activity-table">
+                  <thead>
+                    <tr>
+                      <th>Case</th><th>Transaction</th><th>Priority</th><th>Status</th>
+                      <th>Assigned to</th><th>Outcome</th><th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {caseItems.map((item) => (
+                      <tr key={item.id}>
+                        <td><strong className="transaction-id">{item.case_number}</strong></td>
+                        <td>{item.transaction_id}</td>
+                        <td><Pill tone={item.priority === "critical" || item.priority === "high" ? "danger" : item.priority === "medium" ? "warning" : "neutral"}>{item.priority}</Pill></td>
+                        <td><Pill tone={item.status === "resolved" ? "success" : item.status === "in_progress" ? "warning" : "neutral"}>{item.status.replaceAll("_", " ")}</Pill></td>
+                        <td>{item.assigned_to_name || "Unassigned"}</td>
+                        <td>{item.resolution_outcome ? item.resolution_outcome.replaceAll("_", " ") : "—"}</td>
+                        <td><button className="text-action" type="button" onClick={() => openCase(item.id)}>Open case</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <EmptyState icon={ClipboardList} title="No investigation cases yet" text="Create a case from a scored transaction in the transaction history. Analysts can also claim unassigned cases." />
+            )}
+
+            {selectedCase && (
+              <div className="case-detail">
+                <div className="panel-header compact-header">
+                  <div>
+                    <div className="panel-kicker">INVESTIGATION DETAIL · {selectedCase.case.case_number}</div>
+                    <h2>{selectedCase.case.title}</h2>
+                    <p>{selectedCase.case.transaction_id} · {formatNumber(selectedCase.case.amount)} · {formatPercent(selectedCase.case.risk_score)} risk score</p>
+                  </div>
+                  <button className="icon-button" onClick={() => setSelectedCase(null)} type="button" aria-label="Close case"><X size={16} /></button>
+                </div>
+                {selectedCase.case.description && <p className="case-description">{selectedCase.case.description}</p>}
+                <div className="case-detail-grid">
+                  <div><span>Priority</span><strong>{selectedCase.case.priority}</strong></div>
+                  <div><span>Status</span><strong>{selectedCase.case.status.replaceAll("_", " ")}</strong></div>
+                  <div><span>Assigned to</span><strong>{selectedCase.case.assigned_to_name || "Unassigned"}</strong></div>
+                  <div><span>Resolution</span><strong>{selectedCase.case.resolution_outcome?.replaceAll("_", " ") || "Pending"}</strong></div>
+                </div>
+
+                <div className="case-action-row">
+                  {currentUser.role === "analyst" && selectedCase.case.assigned_to_user_id == null && (
+                    <button className="button-primary" type="button" disabled={caseActionBusy} onClick={() => updateCaseAssignment(selectedCase.case.id, currentUser.id)}>
+                      <UserRound size={15} /> Claim case
+                    </button>
+                  )}
+                  {isAdmin && (
+                    <label className="case-assignee">
+                      Assign to
+                      <select
+                        value={selectedCase.case.assigned_to_user_id ?? ""}
+                        disabled={caseActionBusy}
+                        onChange={(event) => updateCaseAssignment(selectedCase.case.id, event.target.value)}
+                      >
+                        <option value="">Unassigned</option>
+                        {users.filter((user) => user.is_active && ["analyst", "admin"].includes(user.role)).map((user) => (
+                          <option value={user.id} key={user.id}>{user.full_name} · {user.role}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {selectedCase.case.status === "open" && (isAdmin || selectedCase.case.assigned_to_user_id === currentUser.id) && (
+                    <button className="button-primary" type="button" disabled={caseActionBusy} onClick={() => updateCaseStatus(selectedCase.case.id, "in_progress")}>
+                      <Activity size={15} /> Start investigation
+                    </button>
+                  )}
+                  {selectedCase.case.status === "in_progress" && (isAdmin || selectedCase.case.assigned_to_user_id === currentUser.id) && (
+                    <>
+                      <button className="button-primary" type="button" disabled={caseActionBusy} onClick={() => updateCaseStatus(selectedCase.case.id, "resolved", "confirmed_fraud")}>Confirm fraud</button>
+                      <button className="button-secondary" type="button" disabled={caseActionBusy} onClick={() => updateCaseStatus(selectedCase.case.id, "resolved", "false_positive")}>False positive</button>
+                      <button className="button-secondary" type="button" disabled={caseActionBusy} onClick={() => updateCaseStatus(selectedCase.case.id, "resolved", "inconclusive")}>Inconclusive</button>
+                    </>
+                  )}
+                  {isAdmin && selectedCase.case.status === "resolved" && (
+                    <button className="button-secondary" type="button" disabled={caseActionBusy} onClick={() => updateCaseStatus(selectedCase.case.id, "in_progress")}>Reopen case</button>
+                  )}
+                </div>
+
+                {selectedCase.case.status !== "resolved" && (isAdmin || selectedCase.case.assigned_to_user_id === currentUser.id) && (
+                  <form className="case-note-form" onSubmit={addCaseNote}>
+                    <strong>Add investigation note</strong>
+                    <div className="case-note-fields">
+                      <select value={caseNoteType} onChange={(event) => setCaseNoteType(event.target.value)}>
+                        <option value="comment">Comment</option>
+                        <option value="finding">Finding</option>
+                        <option value="evidence_reference">Evidence reference</option>
+                      </select>
+                      <textarea value={caseNoteText} onChange={(event) => setCaseNoteText(event.target.value)} maxLength={4000} rows={3} placeholder="Document an observation, finding, or reference to supporting evidence…" required />
+                    </div>
+                    <button className="button-primary" type="submit" disabled={caseActionBusy || !caseNoteText.trim()}>
+                      <FileText size={15} /> Add note
+                    </button>
+                  </form>
+                )}
+
+                <div className="case-timeline-grid">
+                  <div>
+                    <strong>Investigation notes</strong>
+                    {selectedCase.notes.length ? selectedCase.notes.map((note) => (
+                      <article className="case-timeline-item" key={note.id}>
+                        <div><Pill tone="neutral">{note.note_type.replaceAll("_", " ")}</Pill><span>{formatTime(note.created_at)}</span></div>
+                        <p>{note.content}</p>
+                        <small>Analyst #{note.author_user_id}</small>
+                      </article>
+                    )) : <p className="case-muted">No notes have been added.</p>}
+                  </div>
+                  <div>
+                    <strong>Case activity</strong>
+                    {selectedCase.activity.length ? selectedCase.activity.map((event) => (
+                      <article className="case-timeline-item" key={event.id}>
+                        <div><strong>{event.action.replaceAll(".", " ")}</strong><span>{formatTime(event.created_at)}</span></div>
+                        <small>User #{event.actor_user_id ?? "system"} · {JSON.stringify(event.details)}</small>
+                      </article>
+                    )) : <p className="case-muted">No activity has been recorded.</p>}
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+          )}
 
           {isAdmin && (
             <section className="panel activity-panel">
