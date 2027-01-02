@@ -19,11 +19,13 @@
 ## v0.3 — graph learning and analyst workflow
 - [ ] Graph embeddings / GNN benchmark with strict temporal split
 - [ ] Subgraph explanations and linked-entity investigation view
-- [ ] Analyst feedback with label provenance and access controls
-- [ ] Feature/model drift monitoring
+- [x] Analyst case-management workflow with assignment, notes, resolution outcomes, and audit history
+- [x] Feature/model drift monitoring
+- [ ] Analyst feedback with label provenance and controlled promotion into training labels
 
 ## v1.0 — operational readiness
-- [ ] Durable event ingestion and external point-in-time feature store
+- [ ] Chatbot investigation assistant
+- [ ] Kafka-based durable event ingestion and external point-in-time feature store
 - [ ] Model registry, signed artifacts, reproducible lineage
 - [ ] OIDC/service identity, rate limiting, durable audit persistence
 - [ ] OpenTelemetry traces, Prometheus metrics, dashboards, alerts

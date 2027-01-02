@@ -15,13 +15,14 @@ A browser-based operator dashboard for the SentinelGraph FastAPI service, with J
 - Shows persistent summary counts for total transactions, review decisions, risk bands, and drift alerts.
 - Shows an administrator-only audit feed for account and transaction actions.
 - Shows an administrator-only user-management panel for role changes and account activation.
+- Provides an investigation case queue for analysts and administrators, including case creation from transaction history, assignment, claim, status transitions, resolution, append-only notes, evidence references, and a case activity timeline.
 - Uses a Vite proxy in development so the default browser origin `http://localhost:3000` does not require a new CORS configuration.
 
 ## Roles
 
 - `viewer`: can inspect model metadata; cannot score or browse transaction history.
-- `analyst`: can inspect model metadata, score transactions, and browse transaction history.
-- `admin`: can do everything an analyst can, manage users, and inspect audit events.
+- `analyst`: can inspect model metadata, score transactions, browse transaction history, view assigned/unassigned cases, claim cases, add notes, and progress/resolve assigned cases.
+- `admin`: can do everything an analyst can, manage users, assign/reassign cases, inspect all cases and audit events, and reopen resolved cases.
 
 New registrations always receive the `viewer` role. An administrator must promote a trusted user to analyst if they need to score transactions. The API enforces permissions independently of the UI.
 
@@ -59,6 +60,12 @@ The password is requested interactively. Sign in as this administrator, then reg
 Successful scoring requests are saved to SQL. The history page loads from `GET /api/v1/transactions`, supports transaction-ID and risk-band filters, and retrieves individual details from `GET /api/v1/transactions/{transaction_id}`. The dashboard summary comes from `GET /api/v1/transactions/summary`. The records remain after browser refresh and sign-in.
 
 Admins also see the audit feed from `GET /api/v1/audit-events`. Analysts can browse transaction history but cannot read audit events. The API rejects duplicate transaction IDs with HTTP 409 rather than overwriting an existing record.
+
+## Investigation cases
+
+Create a case from a scored transaction in the transaction history table. The case queue supports status and priority filters. Analysts see their own assignments and the unassigned queue; administrators see all cases and can reassign active analysts/admins. Analysts must claim unassigned cases before changing status or adding notes.
+
+Case workflow: `open` → `in_progress` → `resolved`. Resolution must have an outcome (`confirmed_fraud`, `false_positive`, or `inconclusive`). Only administrators can reopen resolved cases. Notes are append-only; note types include comment, finding, and evidence reference. Evidence references are text references only—this release does not upload or store files.
 
 ## Data boundaries
 

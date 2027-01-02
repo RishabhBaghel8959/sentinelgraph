@@ -180,7 +180,7 @@ class CaseAssignmentRequest(BaseModel):
 class CaseStatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    status: Literal["open", "in_progress", "resolved"]
+    status: Literal["in_progress", "resolved"]
     resolution_outcome: Literal["confirmed_fraud", "false_positive", "inconclusive"] | None = None
 
 

@@ -58,6 +58,7 @@ select = ["E", "F", "I", "UP", "B"]
 "app/sentinelgraph/api/auth.py" = ["B008"]
 "app/sentinelgraph/api/auth_dependencies.py" = ["B008"]
 "app/sentinelgraph/api/routes.py" = ["B008"]
+"app/sentinelgraph/api/cases.py" = ["B008"]
 
 
 [tool.pytest.ini_options]

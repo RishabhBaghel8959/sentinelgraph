@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import Literal, cast
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -9,12 +10,12 @@ from sqlalchemy.orm import Session
 
 from sentinelgraph.api.auth_dependencies import get_current_user, require_roles
 from sentinelgraph.api.schemas import (
+    CaseActivityOut,
     CaseAssignmentRequest,
     CaseCreateRequest,
     CaseNoteCreateRequest,
     CaseNoteOut,
     CaseStatusRequest,
-    CaseActivityOut,
     InvestigationCaseDetailResponse,
     InvestigationCaseListResponse,
     InvestigationCaseOut,
@@ -44,14 +45,6 @@ def _require_case_view(case: InvestigationCase, user: User) -> None:
         raise HTTPException(status_code=404, detail="Case not found")
 
 
-def _require_case_owner(case: InvestigationCase, user: User) -> None:
-    if user.role != "admin" and case.assigned_to_user_id != user.id:
-        raise HTTPException(
-            status_code=403,
-            detail="Claim this unassigned case before modifying it",
-        )
-
-
 def _case_out(
     case: InvestigationCase,
     transaction: TransactionRecord,
@@ -64,9 +57,12 @@ def _case_out(
         transaction_id=transaction.transaction_id,
         title=case.title,
         description=case.description,
-        priority=case.priority,
-        status=case.status,
-        resolution_outcome=case.resolution_outcome,
+        priority=cast(Literal["low", "medium", "high", "critical"], case.priority),
+        status=cast(Literal["open", "in_progress", "resolved"], case.status),
+        resolution_outcome=cast(
+            Literal["confirmed_fraud", "false_positive", "inconclusive"] | None,
+            case.resolution_outcome,
+        ),
         assigned_to_user_id=case.assigned_to_user_id,
         assigned_to_name=assigned_user.full_name if assigned_user else None,
         created_by_user_id=case.created_by_user_id,
@@ -74,7 +70,7 @@ def _case_out(
         updated_at=case.updated_at,
         resolved_at=case.resolved_at,
         risk_score=assessment.risk_score,
-        risk_band=assessment.risk_band,
+        risk_band=cast(Literal["low", "medium", "high"], assessment.risk_band),
         amount=transaction.amount,
     )
 
@@ -372,7 +368,11 @@ def update_case_assignment(
     if current_user.role == "admin":
         if payload.assigned_to_user_id is not None:
             assignee = db.get(User, payload.assigned_to_user_id)
-            if assignee is None or not assignee.is_active or assignee.role not in {"analyst", "admin"}:
+            if (
+                assignee is None
+                or not assignee.is_active
+                or assignee.role not in {"analyst", "admin"}
+            ):
                 raise HTTPException(
                     status_code=422,
                     detail="Cases can only be assigned to active analysts or administrators",
@@ -420,13 +420,19 @@ def update_case_status(
 ) -> InvestigationCaseOut:
     case, transaction, assessment, assigned_user = _load_case(db, case_id)
     if current_user.role != "admin" and case.assigned_to_user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Only the assigned analyst can update this case")
+        raise HTTPException(
+            status_code=403,
+            detail="Only the assigned analyst can update this case",
+        )
 
     previous_status = case.status
     now = datetime.now(UTC)
     if payload.status == "in_progress":
         if payload.resolution_outcome is not None:
-            raise HTTPException(status_code=422, detail="Outcome is only valid when resolving a case")
+            raise HTTPException(
+                status_code=422,
+                detail="Outcome is only valid when resolving a case",
+            )
         if case.status == "open":
             case.status = "in_progress"
         elif case.status == "resolved" and current_user.role == "admin":
