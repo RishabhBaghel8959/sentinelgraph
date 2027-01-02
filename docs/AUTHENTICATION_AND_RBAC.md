@@ -50,7 +50,7 @@ The initial implementation creates the schema on startup. Before applying future
 
    Set the output as `SENTINELGRAPH_JWT_SECRET_KEY`. Use a different secret in every environment. Do not commit `.env`.
 
-2. Install dependencies and create the database schema by starting the API:
+2. Install dependencies, apply versioned schema migrations, and start the API:
 
    ```powershell
    python -m pip install -e ".[dev]"

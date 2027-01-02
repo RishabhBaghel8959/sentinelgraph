@@ -90,3 +90,65 @@ class BatchScoreRequest(BaseModel):
 class BatchScoreResponse(BaseModel):
     results: list[ScoreResult]
     count: int
+
+
+class TransactionHistoryItem(BaseModel):
+    id: int
+    transaction_id: str
+    timestamp: datetime
+    sender_id: str
+    receiver_id: str
+    amount: float
+    created_by_user_id: int
+    created_at: datetime
+    risk_score: float
+    risk_band: str
+    threshold: float
+    decision: str
+    drift_alert: bool | None
+    drift_status: str
+    drifted_features: list[str]
+    drift_sample_count: int
+    drift_max_psi: float | None
+    review_reason: str | None
+    model_version: str | None
+
+
+class TransactionHistoryResponse(BaseModel):
+    items: list[TransactionHistoryItem]
+    total: int
+    skip: int
+    limit: int
+
+
+class TransactionDetailResponse(BaseModel):
+    transaction: TransactionHistoryItem
+    signals: list[dict]
+
+
+class TransactionSummaryResponse(BaseModel):
+    total_transactions: int
+    high_risk: int
+    medium_risk: int
+    low_risk: int
+    review_recommended: int
+    drift_alerts: int
+
+
+class AuditEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    actor_user_id: int | None
+    action: str
+    resource_type: str
+    resource_id: str | None
+    details: dict
+    created_at: datetime
+
+
+class AuditEventListResponse(BaseModel):
+    items: list[AuditEventOut]
+    total: int
+    skip: int
+    limit: int

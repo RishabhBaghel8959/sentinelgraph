@@ -381,3 +381,27 @@ a { color: inherit; text-decoration: none; }
   .auth-card { padding: 26px 22px; }
   .connection-fields-single { grid-template-columns: 1fr; }
 }
+
+
+.history-actions { align-items: center; display: flex; gap: 9px; }
+.history-filters { align-items: end; display: flex; flex-wrap: wrap; gap: 9px; margin: 0 0 15px; }
+.history-search { align-items: center; background: #fbfcfe; border: 1px solid #e4eaf2; border-radius: 8px; color: #8292a5; display: flex; flex: 1 1 220px; gap: 8px; height: 37px; padding: 0 10px; }
+.history-search input { background: transparent; border: 0; color: #344862; font-size: 10px; min-width: 0; outline: none; width: 100%; }
+.history-filters select { background: #fbfcfe; border: 1px solid #e4eaf2; border-radius: 8px; color: #667990; font-size: 10px; height: 37px; padding: 0 10px; }
+.history-filter-button { min-height: 37px; }
+.transaction-link { background: transparent; border: 0; color: #376fe4; font-size: 10px; font-weight: 800; padding: 2px 0; }
+.transaction-link:hover { text-decoration: underline; }
+.transaction-detail { background: #f8fafd; border: 1px solid #e5ecf5; border-radius: 10px; margin-top: 16px; padding: 15px; }
+.detail-grid { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.detail-grid div { background: #fff; border: 1px solid #edf1f6; border-radius: 8px; display: grid; gap: 6px; padding: 10px; }
+.detail-grid span { color: #8b9aad; font-size: 9px; }
+.detail-grid strong { color: #354b68; font-size: 11px; text-transform: capitalize; }
+.signal-list { display: grid; gap: 8px; margin-top: 14px; }
+.signal-list > strong { color: #5b6e86; font-size: 10px; }
+.signal-list > div { align-items: center; border-bottom: 1px solid #e9eef5; color: #8392a5; display: flex; font-size: 9px; justify-content: space-between; padding: 7px 0; text-transform: capitalize; }
+.signal-list > div strong { color: #425a78; }
+@media (max-width: 720px) {
+  .history-filters { align-items: stretch; flex-direction: column; }
+  .history-search, .history-filters select, .history-filter-button { width: 100%; }
+  .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

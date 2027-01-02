@@ -33,7 +33,7 @@ const NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "score", label: "Score a transaction", icon: ScanIcon },
   { id: "drift", label: "Drift monitor", icon: Activity },
-  { id: "activity", label: "Recent activity", icon: BarChart3 },
+  { id: "activity", label: "Transaction history", icon: BarChart3 },
 ];
 
 function ScanIcon(props) {
@@ -208,6 +208,17 @@ function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [activeNav, setActiveNav] = useState("overview");
   const [transactions, setTransactions] = useState([]);
+  const [historySummary, setHistorySummary] = useState(null);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyRiskBand, setHistoryRiskBand] = useState("");
+  const [auditEvents, setAuditEvents] = useState([]);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditError, setAuditError] = useState("");
+  const [selectedDetail, setSelectedDetail] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [form, setForm] = useState({
     transaction_id: "demo-tx-001",
     sender_id: "customer-1042",
@@ -268,6 +279,81 @@ function App() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  const loadHistory = useCallback(async () => {
+    if (!currentUser || !["admin", "analyst"].includes(currentUser.role)) {
+      setTransactions([]);
+      setHistorySummary(null);
+      setHistoryTotal(0);
+      return;
+    }
+    setHistoryLoading(true);
+    setHistoryError("");
+    try {
+      const params = new URLSearchParams({ skip: "0", limit: "50" });
+      if (historyQuery.trim()) params.set("transaction_id", historyQuery.trim());
+      if (historyRiskBand) params.set("risk_band", historyRiskBand);
+      const [history, summary] = await Promise.all([
+        apiRequest(`/api/v1/transactions?${params.toString()}`),
+        apiRequest("/api/v1/transactions/summary"),
+      ]);
+      setTransactions(history.items.map((item) => ({
+        transaction_id: item.transaction_id,
+        timestamp: item.timestamp,
+        sender_id: item.sender_id,
+        receiver_id: item.receiver_id,
+        amount: item.amount,
+        receivedAt: item.created_at,
+        result: {
+          risk_score: item.risk_score,
+          risk_band: item.risk_band,
+          threshold: item.threshold,
+          decision: item.decision,
+          drift_alert: item.drift_alert,
+          drift_status: item.drift_status,
+          drifted_features: item.drifted_features,
+          drift_sample_count: item.drift_sample_count,
+          drift_max_psi: item.drift_max_psi,
+          review_reason: item.review_reason,
+        },
+      })));
+      setHistoryTotal(history.total);
+      setHistorySummary(summary);
+    } catch (error) {
+      setHistoryError(error.message || "Could not load transaction history");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [apiRequest, currentUser, historyQuery, historyRiskBand]);
+
+  const loadAuditEvents = useCallback(async () => {
+    if (currentUser?.role !== "admin") {
+      setAuditEvents([]);
+      setAuditTotal(0);
+      return;
+    }
+    try {
+      const result = await apiRequest("/api/v1/audit-events?skip=0&limit=25");
+      setAuditEvents(result.items);
+      setAuditTotal(result.total);
+      setAuditError("");
+    } catch (error) {
+      setAuditError(error.message || "Could not load audit events");
+    }
+  }, [apiRequest, currentUser?.role]);
+
+  const openTransaction = async (transactionId) => {
+    setSelectedDetail(null);
+    setDetailLoading(true);
+    try {
+      const result = await apiRequest(`/api/v1/transactions/${encodeURIComponent(transactionId)}`);
+      setSelectedDetail(result);
+    } catch (error) {
+      setHistoryError(error.message || "Could not load transaction details");
+    } finally {
+      setDetailLoading(false);
+    }
+  };
 
   const handleAuthSubmit = async (event) => {
     event.preventDefault();
@@ -353,6 +439,22 @@ function App() {
     else setUsers([]);
   }, [currentUser?.role, loadUsers]);
 
+  useEffect(() => {
+    if (currentUser?.role === "admin" || currentUser?.role === "analyst") {
+      loadHistory();
+    } else {
+      setTransactions([]);
+      setHistorySummary(null);
+      setHistoryTotal(0);
+    }
+    // History filters are applied explicitly with the Apply filters button.
+  }, [currentUser?.role]);
+
+  useEffect(() => {
+    if (currentUser?.role === "admin") loadAuditEvents();
+    else setAuditEvents([]);
+  }, [currentUser?.role, loadAuditEvents]);
+
   const updateUserRole = async (userId, role) => {
     try {
       await apiRequest(`/api/v1/auth/users/${userId}/role`, {
@@ -383,22 +485,22 @@ function App() {
   const driftConfig = model?.drift_monitoring || {};
   const latest = transactions[0] || null;
   const latestDrift = latest?.result || null;
-  const scoredCount = transactions.length;
-  const reviewCount = transactions.filter((item) => item.result.decision !== "no_flag").length;
-  const highRiskCount = transactions.filter((item) => item.result.risk_band === "high").length;
-  const driftDetectedCount = transactions.filter((item) => item.result.drift_alert === true).length;
+  const scoredCount = historySummary?.total_transactions ?? historyTotal;
+  const reviewCount = historySummary?.review_recommended ?? 0;
+  const highRiskCount = historySummary?.high_risk ?? 0;
+  const driftDetectedCount = historySummary?.drift_alerts ?? 0;
   const driftSampleCount = latestDrift?.drift_sample_count ?? 0;
   const driftMinSamples = driftConfig.minimum_samples ?? 100;
   const driftProgress = Math.min(100, (driftSampleCount / Math.max(driftMinSamples, 1)) * 100);
   const driftStatus = latestDrift?.drift_status || "not_started";
 
   const riskDistribution = useMemo(() => {
-    const total = transactions.length || 1;
+    const total = historySummary?.total_transactions || 0;
     return ["high", "medium", "low"].map((band) => {
-      const count = transactions.filter((item) => item.result.risk_band === band).length;
-      return { band, count, percent: (count / total) * 100 };
+      const count = historySummary?.[`${band}_risk`] ?? 0;
+      return { band, count, percent: total ? (count / total) * 100 : 0 };
     });
-  }, [transactions]);
+  }, [historySummary]);
 
   const scoreTrend = useMemo(() => transactions.slice(0, 12).reverse(), [transactions]);
 
@@ -435,18 +537,16 @@ function App() {
     };
 
     try {
-      const result = await apiRequest("/api/v1/score", {
+      await apiRequest("/api/v1/score", {
         method: "POST",
         body: JSON.stringify(payload),
       });
-      const entry = { ...payload, result, receivedAt: new Date().toISOString() };
-      setTransactions((items) => [entry, ...items].slice(0, 40));
-      setNotice(`Scored ${payload.transaction_id} successfully.`);
+      setNotice(`Scored ${payload.transaction_id} successfully and saved to transaction history.`);
       setForm((current) => ({
         ...current,
         transaction_id: `demo-tx-${String(Date.now()).slice(-6)}`,
       }));
-      refresh();
+      await Promise.all([loadHistory(), refresh(), loadAuditEvents()]);
     } catch (error) {
       setScoreError(error.message || "Scoring request failed.");
     } finally {
@@ -790,7 +890,7 @@ function App() {
 
             <section className="panel distribution-panel">
               <div className="panel-header compact-header">
-                <div><div className="panel-kicker">CURRENT SESSION</div><h2>Risk distribution</h2></div>
+                <div><div className="panel-kicker">PERSISTENT RECORDS</div><h2>Risk distribution</h2></div>
                 <span className="small-muted">{scoredCount} scored</span>
               </div>
               {scoredCount ? (
@@ -805,7 +905,7 @@ function App() {
               ) : (
                 <EmptyState icon={BarChart3} title="No session data yet" text="Your scored transactions will appear here." />
               )}
-              <div className="distribution-foot"><span>Trend</span><span>Latest risk scores</span></div>
+              <div className="distribution-foot"><span>Trend</span><span>Latest stored risk scores</span></div>
               {scoreBars.length > 1 ? (
                 <svg className="trend-chart" viewBox="0 0 480 132" role="img" aria-label="Recent transaction risk scores">
                   <defs><linearGradient id="trendFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#4f86f7" stopOpacity=".22" /><stop offset="100%" stopColor="#4f86f7" stopOpacity="0" /></linearGradient></defs>
@@ -820,18 +920,56 @@ function App() {
 
           <section className="panel activity-panel" id="activity">
             <div className="panel-header compact-header">
-              <div><div className="panel-kicker">LIVE SESSION FEED</div><h2>Recent transactions</h2><p>Activity from this browser session only.</p></div>
-              <span className="small-muted">{scoredCount} records</span>
+              <div>
+                <div className="panel-kicker">SQL-BACKED WORKSPACE HISTORY</div>
+                <h2>Transaction history</h2>
+                <p>Persisted records remain available after refresh and sign-in.</p>
+              </div>
+              <div className="history-actions">
+                <span className="small-muted">{formatNumber(historyTotal)} matching records</span>
+                <button className="icon-button" onClick={loadHistory} disabled={historyLoading} type="button" title="Refresh history">
+                  <RefreshCw size={15} className={historyLoading ? "spin" : ""} />
+                </button>
+              </div>
             </div>
-            {transactions.length ? (
+            <div className="history-filters">
+              <label className="history-search">
+                <Search size={15} />
+                <input
+                  value={historyQuery}
+                  onChange={(event) => setHistoryQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") loadHistory();
+                  }}
+                  placeholder="Search transaction ID"
+                />
+              </label>
+              <select value={historyRiskBand} onChange={(event) => setHistoryRiskBand(event.target.value)}>
+                <option value="">All risk bands</option>
+                <option value="high">High risk</option>
+                <option value="medium">Medium risk</option>
+                <option value="low">Low risk</option>
+              </select>
+              <button className="button-primary history-filter-button" onClick={loadHistory} disabled={historyLoading} type="button">
+                <Search size={14} /> Apply filters
+              </button>
+            </div>
+            {historyError && <div className="inline-error"><AlertTriangle size={15} />{historyError}</div>}
+            {historyLoading ? (
+              <EmptyState icon={RefreshCw} title="Loading transaction history" text="Fetching stored records from SQL." />
+            ) : transactions.length ? (
               <div className="table-scroll">
                 <table className="activity-table">
                   <thead><tr><th>Transaction</th><th>Time</th><th>Sender → Receiver</th><th>Amount</th><th>Risk</th><th>Drift</th><th>Decision</th></tr></thead>
                   <tbody>
                     {transactions.map((item) => (
                       <tr key={item.transaction_id}>
-                        <td><strong className="transaction-id">{item.transaction_id}</strong></td>
-                        <td>{formatTime(item.receivedAt)}</td>
+                        <td>
+                          <button className="transaction-link" type="button" onClick={() => openTransaction(item.transaction_id)}>
+                            {item.transaction_id}
+                          </button>
+                        </td>
+                        <td>{formatTime(item.timestamp)}</td>
                         <td><span className="account-pair">{item.sender_id} <ArrowDownRight size={12} /> {item.receiver_id}</span></td>
                         <td>₹{formatNumber(item.amount)}</td>
                         <td><strong className={`risk-text risk-text-${item.result.risk_band}`}>{(item.result.risk_score * 100).toFixed(1)}%</strong></td>
@@ -843,9 +981,69 @@ function App() {
                 </table>
               </div>
             ) : (
-              <EmptyState icon={Search} title="No transactions scored in this session" text="Use the scoring panel above to send your first transaction to the API." />
+              <EmptyState icon={Search} title="No stored transactions found" text="Score a transaction as an analyst or admin, or adjust your filters." />
             )}
+            {selectedDetail && (
+              <div className="transaction-detail">
+                <div className="panel-header compact-header">
+                  <div>
+                    <div className="panel-kicker">TRANSACTION RECORD</div>
+                    <h2>{selectedDetail.transaction.transaction_id}</h2>
+                    <p>Stored assessment and model signals</p>
+                  </div>
+                  <button className="icon-button" onClick={() => setSelectedDetail(null)} type="button" aria-label="Close transaction details"><X size={16} /></button>
+                </div>
+                <div className="detail-grid">
+                  <div><span>Risk score</span><strong>{formatPercent(selectedDetail.transaction.risk_score)}</strong></div>
+                  <div><span>Risk band</span><strong>{selectedDetail.transaction.risk_band}</strong></div>
+                  <div><span>Decision</span><strong>{decisionLabel(selectedDetail.transaction.decision)}</strong></div>
+                  <div><span>Model version</span><strong>{selectedDetail.transaction.model_version || "—"}</strong></div>
+                  <div><span>Drift status</span><strong>{selectedDetail.transaction.drift_status}</strong></div>
+                  <div><span>Maximum PSI</span><strong>{selectedDetail.transaction.drift_max_psi ?? "—"}</strong></div>
+                </div>
+                <div className="signal-list">
+                  <strong>Scoring signals</strong>
+                  {selectedDetail.signals.map((signal, index) => (
+                    <div key={`${signal.name}-${index}`}><span>{signal.name.replaceAll("_", " ")}</span><strong>{formatNumber(signal.value)}</strong></div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {detailLoading && <div className="small-muted">Loading transaction details…</div>}
           </section>
+
+          {isAdmin && (
+            <section className="panel activity-panel">
+              <div className="panel-header compact-header">
+                <div><div className="panel-kicker">ADMINISTRATOR ONLY</div><h2>Audit trail</h2><p>Recorded account and transaction actions.</p></div>
+                <div className="history-actions">
+                  <span className="small-muted">{formatNumber(auditTotal)} events</span>
+                  <button className="icon-button" onClick={loadAuditEvents} type="button" title="Refresh audit trail"><RefreshCw size={15} /></button>
+                </div>
+              </div>
+              {auditError && <div className="inline-error"><AlertTriangle size={15} />{auditError}</div>}
+              {auditEvents.length ? (
+                <div className="table-scroll">
+                  <table className="activity-table">
+                    <thead><tr><th>Time</th><th>Actor ID</th><th>Action</th><th>Resource</th><th>Details</th></tr></thead>
+                    <tbody>
+                      {auditEvents.map((event) => (
+                        <tr key={event.id}>
+                          <td>{formatTime(event.created_at)}</td>
+                          <td>{event.actor_user_id ?? "System"}</td>
+                          <td><strong>{event.action}</strong></td>
+                          <td>{event.resource_type} · {event.resource_id || "—"}</td>
+                          <td>{JSON.stringify(event.details)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <EmptyState icon={Shield} title="No audit events yet" text="Account and transaction actions will appear here." />
+              )}
+            </section>
+          )}
 
           <footer className="page-footer">
             <span><Shield size={14} /> SentinelGraph is a research and decision-support prototype, not a production fraud-blocking service.</span>

@@ -7,6 +7,7 @@ from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from sentinelgraph.models import records as record_models
 from sentinelgraph.models import user as user_models
 
 
@@ -25,6 +26,9 @@ def initialize_database(database_url: str) -> tuple[Engine, sessionmaker[Session
         engine_options["poolclass"] = StaticPool
 
     engine = create_engine(database_url, **engine_options)
+    # Importing record_models registers transaction, assessment, and audit tables
+    # on the shared metadata before create_all runs.
+    _ = record_models
     user_models.Base.metadata.create_all(engine)
 
     if database_path is not None and database_path.exists():
