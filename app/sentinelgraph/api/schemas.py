@@ -152,3 +152,110 @@ class AuditEventListResponse(BaseModel):
     total: int
     skip: int
     limit: int
+
+
+class CaseCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    transaction_id: str = Field(min_length=1, max_length=128)
+    title: str | None = Field(default=None, min_length=3, max_length=180)
+    description: str | None = Field(default=None, max_length=2000)
+    priority: Literal["low", "medium", "high", "critical"] | None = None
+
+    @field_validator("title", "description")
+    @classmethod
+    def normalize_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class CaseAssignmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    assigned_to_user_id: int | None
+
+
+class CaseStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["open", "in_progress", "resolved"]
+    resolution_outcome: Literal["confirmed_fraud", "false_positive", "inconclusive"] | None = None
+
+
+class CaseNoteCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note_type: Literal["comment", "finding", "evidence_reference"] = "comment"
+    content: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("content")
+    @classmethod
+    def normalize_note_content(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Note content cannot be blank")
+        return normalized
+
+
+class CaseNoteOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    author_user_id: int
+    note_type: Literal["comment", "finding", "evidence_reference"]
+    content: str
+    created_at: datetime
+
+
+class CaseActivityOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    actor_user_id: int | None
+    action: str
+    details: dict[str, object]
+    created_at: datetime
+
+
+class InvestigationCaseOut(BaseModel):
+    id: int
+    case_number: str
+    transaction_id: str
+    title: str
+    description: str | None
+    priority: Literal["low", "medium", "high", "critical"]
+    status: Literal["open", "in_progress", "resolved"]
+    resolution_outcome: Literal["confirmed_fraud", "false_positive", "inconclusive"] | None
+    assigned_to_user_id: int | None
+    assigned_to_name: str | None
+    created_by_user_id: int
+    created_at: datetime
+    updated_at: datetime
+    resolved_at: datetime | None
+    risk_score: float
+    risk_band: Literal["low", "medium", "high"]
+    amount: float
+
+
+class InvestigationCaseListResponse(BaseModel):
+    items: list[InvestigationCaseOut]
+    total: int
+    skip: int
+    limit: int
+
+
+class InvestigationCaseDetailResponse(BaseModel):
+    case: InvestigationCaseOut
+    notes: list[CaseNoteOut]
+    activity: list[CaseActivityOut]
+
+
+class InvestigationCaseSummaryResponse(BaseModel):
+    total_cases: int
+    open_cases: int
+    in_progress_cases: int
+    resolved_cases: int
+    high_priority: int
+    unassigned_cases: int
