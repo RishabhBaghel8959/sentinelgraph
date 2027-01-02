@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from sentinelgraph import __version__
 from sentinelgraph.api.auth import router as auth_router
+from sentinelgraph.api.cases import router as cases_router
 from sentinelgraph.api.routes import router
 from sentinelgraph.core.config import Settings, get_settings
 from sentinelgraph.core.database import initialize_database
@@ -68,6 +69,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     application.include_router(auth_router)
     application.include_router(router)
+    application.include_router(cases_router)
     return application
 
 

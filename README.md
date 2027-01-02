@@ -17,6 +17,7 @@
 - Returns risk scores, review bands, and observable feature signals.
 - Persists transaction inputs, risk assessments, and structured audit events in SQL.
 - Provides paginated transaction history, transaction detail, persistent summary, and admin-only audit APIs.
+- Provides a fraud investigation workflow with case assignment, analyst notes, resolution outcomes, and audited case activity.
 - Includes a React operator dashboard for transaction scoring, persistent history, audit review, model metrics, and PSI drift monitoring.
 - Includes containerized development and CI/CD definitions for GitHub and GitLab.
 
@@ -50,7 +51,7 @@ app/sentinelgraph/
   cli.py        Training CLI
 tests/          Unit, model, and API tests
 scripts/        Synthetic data generator
-docs/           Architecture, data, security, operations, drift monitoring, transaction history
+docs/           Architecture, data, security, operations, drift monitoring, transaction history, case management
 .github/        GitHub Actions and Dependabot
 .gitlab-ci.yml  GitLab CI/CD with security templates
 Dockerfile      Non-root API image
@@ -91,6 +92,10 @@ npm run dev
 Open `http://localhost:3000`. The Vite development server proxies `/api` and `/health` to `http://127.0.0.1:8000` by default. Set `SENTINELGRAPH_API_URL` in `frontend/.env` to use another backend. Sign in with a registered account; dashboard permissions follow the user's server-verified role.
 
 The dashboard reads scored transactions and summary counts from SQL-backed API endpoints. Recent history survives browser refreshes; admins can also inspect structured audit events. See [frontend setup and data boundaries](frontend/README.md).
+
+## Fraud investigation workflow
+
+Analysts can create investigation cases from saved risk assessments, claim unassigned work, add append-only comments/findings/evidence references, and resolve cases with an explicit outcome. Administrators can assign or reassign cases, inspect the shared queue, and reopen resolved cases. Every case action creates an audit event. See [case management workflow](docs/CASE_MANAGEMENT.md) for roles, status transitions, and API routes.
 
 ## Transaction history and audit trail
 

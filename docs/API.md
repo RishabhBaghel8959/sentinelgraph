@@ -56,3 +56,31 @@ Transaction history is stored in SQL after a successful scoring request. Transac
 - `GET /api/v1/audit-events` — admin only; paginated structured account and transaction actions. Optional filters: `action`, `actor_user_id`, `skip`, and `limit`.
 
 Successful score writes, risk assessments, and `transaction.scored` audit events are committed together. Registration, successful login, role updates, and account activation changes also create audit events. Audit payloads intentionally omit passwords, bearer tokens, and request headers.
+
+
+## Fraud investigation case management
+
+All case endpoints require an authenticated `analyst` or `admin` role. Analysts can see cases assigned to themselves and unassigned cases; administrators can see and manage the entire queue.
+
+- `POST /api/v1/cases` — create one case from a saved scored transaction. A transaction can have only one case.
+- `GET /api/v1/cases` — paginated queue with optional `status`, `priority`, `transaction_id`, `assigned_to_me`, `skip`, and `limit` filters.
+- `GET /api/v1/cases/summary` — queue counts for open, in-progress, resolved, high-priority, and unassigned cases.
+- `GET /api/v1/cases/{case_id}` — case, append-only notes, and case activity timeline.
+- `PATCH /api/v1/cases/{case_id}/assignment` — admin can assign/reassign to an active analyst/admin or unassign; analysts can claim only unassigned cases for themselves.
+- `PATCH /api/v1/cases/{case_id}/status` — move `open` to `in_progress`, then `in_progress` to `resolved`. Resolution requires `confirmed_fraud`, `false_positive`, or `inconclusive`. Admins may reopen a resolved case by setting status to `in_progress`.
+- `POST /api/v1/cases/{case_id}/notes` — append a `comment`, `finding`, or `evidence_reference` note (maximum 4,000 characters). Resolved cases are read-only.
+
+Case creation example:
+
+```json
+{
+  "transaction_id": "tx-2026-001",
+  "title": "Review unusual counterparty activity",
+  "description": "Investigate the linked account activity and transaction context.",
+  "priority": "high"
+}
+```
+
+New cases are assigned to the creating analyst/admin. Default priority follows the saved risk band. A duplicate case for the same transaction returns HTTP 409.
+
+Analysts can modify notes/status only on cases assigned to them; they must claim an unassigned case first. The analyst queue shows their assigned and unassigned cases. Admins can reassign cases and reopen resolved cases. Notes are append-only and their content is excluded from audit-event details; the timeline records note type and author separately.

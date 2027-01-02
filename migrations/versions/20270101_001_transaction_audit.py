@@ -1,8 +1,8 @@
-"""Create persistent transaction and audit tables.
+"""Create the initial users, transaction, assessment, and audit tables.
 
-The users table predates Alembic in SentinelGraph. Calling metadata.create_all
-with checkfirst preserves existing user records and creates only missing tables
-on both upgraded local installations and fresh databases.
+This revision deliberately names its tables explicitly. Newer tables must be
+created by later revisions even though the Alembic environment imports the
+complete current SQLAlchemy metadata for autogeneration.
 """
 
 from alembic import op
@@ -14,15 +14,22 @@ down_revision = None
 branch_labels = None
 depends_on = None
 
+_INITIAL_TABLES = (
+    "users",
+    "transaction_records",
+    "risk_assessments",
+    "audit_events",
+)
+
 
 def upgrade() -> None:
     _ = record_models
-    Base.metadata.create_all(bind=op.get_bind(), checkfirst=True)
+    bind = op.get_bind()
+    for table_name in _INITIAL_TABLES:
+        Base.metadata.tables[table_name].create(bind=bind, checkfirst=True)
 
 
 def downgrade() -> None:
     bind = op.get_bind()
-    # Preserve users: that table was created by the earlier authentication release.
-    Base.metadata.tables["audit_events"].drop(bind=bind, checkfirst=True)
-    Base.metadata.tables["risk_assessments"].drop(bind=bind, checkfirst=True)
-    Base.metadata.tables["transaction_records"].drop(bind=bind, checkfirst=True)
+    for table_name in reversed(_INITIAL_TABLES[1:]):
+        Base.metadata.tables[table_name].drop(bind=bind, checkfirst=True)

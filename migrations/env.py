@@ -2,6 +2,7 @@ import os
 from logging.config import fileConfig
 
 from alembic import context
+from sentinelgraph.models import cases as case_models
 from sentinelgraph.models import records as record_models
 from sentinelgraph.models.user import Base
 from sqlalchemy import engine_from_config, pool
@@ -16,7 +17,7 @@ if database_url:
     config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 target_metadata = Base.metadata
-_ = record_models
+_ = (record_models, case_models)
 
 
 def run_migrations_offline() -> None:
